@@ -30,4 +30,9 @@ class CreditLedger extends Model
     {
         return $this->belongsTo(Customer::class);
     }
+
+    public function creditPayments()
+    {
+        return $this->hasMany(CreditPayment::class, 'customer_id', 'customer_id')->orderBy('payment_date', 'desc')->orderBy('id', 'desc');
+    }
 }

@@ -78,4 +78,9 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->hasMany(ActivityLog::class);
     }
+
+    public function creditPayments()
+    {
+        return $this->hasMany(CreditPayment::class, 'recorded_by');
+    }
 }

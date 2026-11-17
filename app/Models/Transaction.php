@@ -31,4 +31,9 @@ class Transaction extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    public function creditPayment()
+    {
+        return $this->hasOne(CreditPayment::class);
+    }
 }

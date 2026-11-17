@@ -43,7 +43,7 @@ class PortalController extends Controller
             $customer->loyaltyRecord()->create(['customer_name' => $customer->name]);
         }
 
-        $customer->load(['jugLedger', 'creditLedger', 'loyaltyRecord']);
+        $customer->load(['jugLedger', 'creditLedger', 'loyaltyRecord', 'creditPayments']);
 
         $tab = $request->query('tab', 'home'); // home, place-order, recurring, orders, feedback
 

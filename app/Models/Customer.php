@@ -53,6 +53,11 @@ class Customer extends Model
         return $this->hasOne(LoyaltyRecord::class);
     }
 
+    public function creditPayments()
+    {
+        return $this->hasMany(CreditPayment::class)->orderBy('payment_date', 'desc')->orderBy('id', 'desc');
+    }
+
     public function orders()
     {
         return $this->hasMany(Order::class)->orderBy('order_date', 'desc');

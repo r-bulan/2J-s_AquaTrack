@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CreditPaymentController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryController;
@@ -63,6 +64,9 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
     Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
     Route::post('/customers/{customer}/adjust-jugs', [CustomerController::class, 'adjustJugs'])->name('customers.adjust-jugs');
+    Route::post('/customers/{customer}/credit-payments', [CreditPaymentController::class, 'store'])->name('customers.credit-payments.store');
+    Route::get('/customers/{customer}/credit-payments', [CreditPaymentController::class, 'customerHistory'])->name('customers.credit-payments.history');
+    Route::get('/credit-payments', [CreditPaymentController::class, 'index'])->name('credit-payments.index');
 
     Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
     Route::post('/inventory', [InventoryController::class, 'store'])->name('inventory.store');

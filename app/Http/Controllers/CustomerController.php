@@ -23,7 +23,7 @@ class CustomerController extends Controller
     {
         $search = $request->query('search');
 
-        $query = Customer::with(['jugLedger', 'creditLedger', 'loyaltyRecord', 'orders'])
+        $query = Customer::with(['jugLedger', 'creditLedger', 'loyaltyRecord', 'orders', 'creditPayments.recorder'])
             ->orderBy('name');
 
         if ($search) {
@@ -42,7 +42,7 @@ class CustomerController extends Controller
 
     public function show(Customer $customer)
     {
-        $customer->load(['jugLedger', 'creditLedger', 'loyaltyRecord', 'orders', 'feedback']);
+        $customer->load(['jugLedger', 'creditLedger', 'loyaltyRecord', 'orders', 'feedback', 'creditPayments.recorder']);
         $reorderStatus = $this->reorderForecastService->checkCustomerRefillDue($customer);
 
         return response()->json([

@@ -218,6 +218,66 @@
             </x-card>
         </div>
 
+        <!-- Credit Repayment History (Read-Only) -->
+        @if ($customer->creditPayments->isNotEmpty() || ($customer->creditLedger?->amount_owed ?? 0) > 0)
+            <div class="mb-8">
+                <x-card title="Credit Repayment History" subtitle="Official record of debt payments received by Two J's AquaTrack">
+                    @if ($customer->creditPayments->isEmpty())
+                        <div class="py-6 text-center text-slate-400 text-xs">
+                            <svg class="w-8 h-8 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            <span>No payment records found yet. Payments made will appear here once officially recorded by the station.</span>
+                        </div>
+                    @else
+                        <div class="overflow-x-auto -mx-6 -my-2 sm:mx-0">
+                            <table class="w-full text-left text-xs">
+                                <thead>
+                                    <tr class="border-b border-slate-100 text-slate-400 font-bold uppercase tracking-wider">
+                                        <th class="py-3 px-4">Receipt #</th>
+                                        <th class="py-3 px-4">Date</th>
+                                        <th class="py-3 px-4 text-right">Amount Paid</th>
+                                        <th class="py-3 px-4">Method</th>
+                                        <th class="py-3 px-4 text-right">Balance After</th>
+                                        <th class="py-3 px-4">Notes</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    @foreach ($customer->creditPayments as $payment)
+                                        <tr class="hover:bg-slate-50/50 transition">
+                                            <td class="py-3 px-4 font-mono font-bold text-blue-600">
+                                                {{ $payment->payment_number }}
+                                            </td>
+                                            <td class="py-3 px-4 text-slate-700">
+                                                {{ $payment->payment_date->format('M d, Y') }}
+                                            </td>
+                                            <td class="py-3 px-4 text-right font-extrabold text-emerald-600">
+                                                ₱{{ number_format($payment->amount, 2) }}
+                                            </td>
+                                            <td class="py-3 px-4">
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                                                    {{ $payment->payment_method }}
+                                                </span>
+                                            </td>
+                                            <td class="py-3 px-4 text-right font-bold {{ (float) $payment->remaining_balance > 0 ? 'text-amber-600' : 'text-emerald-600' }}">
+                                                ₱{{ number_format($payment->remaining_balance, 2) }}
+                                            </td>
+                                            <td class="py-3 px-4 text-slate-500 text-[11px]">
+                                                {{ $payment->notes ?? '—' }}
+                                                @if ($payment->reference_number)
+                                                    <span class="block text-[10px] text-slate-400 font-mono">Ref: {{ $payment->reference_number }}</span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </x-card>
+            </div>
+        @endif
+
     <!-- Tab 2: Place Order (A1: Mixed Round + Flat Jugs) -->
     @elseif ($tab === 'place-order')
         <div class="max-w-xl mx-auto">

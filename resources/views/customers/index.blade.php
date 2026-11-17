@@ -106,24 +106,37 @@
                     </div>
 
                     <!-- Footer Action -->
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5">
                         <button
                             type="button"
                             x-on:click="
                                 selectedCustomer = {{ Js::from($cust) }};
                                 $dispatch('open-modal', 'customer-detail-{{ $cust->id }}');
                             "
-                            class="flex-1 py-2 px-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:text-blue-600 text-xs font-semibold text-slate-600 transition flex items-center justify-center gap-1.5"
+                            class="flex-1 py-2 px-2.5 rounded-xl border border-slate-200 hover:border-blue-500 hover:text-blue-600 text-xs font-semibold text-slate-600 transition flex items-center justify-center gap-1"
                         >
                             <span>Profile</span>
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                             </svg>
                         </button>
+                        @if ($amountOwed > 0)
+                            <button
+                                type="button"
+                                x-on:click="$dispatch('open-modal', 'record-payment-modal-{{ $cust->id }}')"
+                                class="py-2 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition flex items-center justify-center gap-1 cursor-pointer"
+                                title="Record Debt Repayment"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                                </svg>
+                                <span>Pay Utang</span>
+                            </button>
+                        @endif
                         <button
                             type="button"
                             x-on:click="$dispatch('open-modal', 'adjust-jugs-modal-{{ $cust->id }}')"
-                            class="py-2 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition flex items-center justify-center gap-1"
+                            class="py-2 px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition flex items-center justify-center gap-1"
                             title="Adjust Jug Balance"
                         >
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -181,12 +194,26 @@
                                 </div>
 
                                 <!-- Credit Ledger -->
-                                <div class="p-4 rounded-2xl {{ $amountOwed > 0 ? 'bg-rose-50/70 border-rose-100 text-rose-900' : 'bg-slate-50 border-slate-100 text-slate-800' }} border">
-                                    <span class="text-[10px] font-bold uppercase tracking-wider block mb-1 {{ $amountOwed > 0 ? 'text-rose-700' : 'text-slate-500' }}">Credit Balance</span>
-                                    <div class="text-xl font-extrabold">{{ $amountOwed > 0 ? '₱' . number_format($amountOwed, 2) : '₱0.00' }}</div>
-                                    <div class="mt-2 text-[11px] {{ $amountOwed > 0 ? 'text-rose-700' : 'text-slate-500' }}">
-                                        Status: <strong>{{ $cust->creditLedger?->status ?? 'Settled' }}</strong>
+                                <div class="p-4 rounded-2xl {{ $amountOwed > 0 ? 'bg-rose-50/70 border-rose-100 text-rose-900' : 'bg-slate-50 border-slate-100 text-slate-800' }} border flex flex-col justify-between">
+                                    <div>
+                                        <span class="text-[10px] font-bold uppercase tracking-wider block mb-1 {{ $amountOwed > 0 ? 'text-rose-700' : 'text-slate-500' }}">Credit Balance</span>
+                                        <div class="text-xl font-extrabold">{{ $amountOwed > 0 ? '₱' . number_format($amountOwed, 2) : '₱0.00' }}</div>
+                                        <div class="mt-2 text-[11px] {{ $amountOwed > 0 ? 'text-rose-700' : 'text-slate-500' }}">
+                                            Status: <strong>{{ $cust->creditLedger?->status ?? 'Settled' }}</strong>
+                                        </div>
                                     </div>
+                                    @if ($amountOwed > 0)
+                                        <button
+                                            type="button"
+                                            x-on:click="$dispatch('close-modal', 'customer-detail-{{ $cust->id }}'); $dispatch('open-modal', 'record-payment-modal-{{ $cust->id }}')"
+                                            class="mt-3 w-full py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition shadow-xs flex items-center justify-center gap-1 cursor-pointer"
+                                        >
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                                            </svg>
+                                            <span>Record Payment</span>
+                                        </button>
+                                    @endif
                                 </div>
 
                                 <!-- Loyalty Record -->
@@ -215,6 +242,55 @@
                                 </div>
                             </div>
 
+                            <!-- Credit Repayment History -->
+                            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100">
+                                <div class="flex items-center justify-between mb-2">
+                                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Credit Repayment History</h4>
+                                    @if ($cust->creditPayments->isNotEmpty())
+                                        <span class="text-[11px] font-bold text-emerald-700">
+                                            Total Paid: ₱{{ number_format($cust->creditPayments->sum('amount'), 2) }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                @if ($cust->creditPayments->isEmpty())
+                                    <p class="text-slate-400 text-xs italic py-2">No repayment records for this customer yet.</p>
+                                @else
+                                    <div class="overflow-x-auto max-h-48 border border-slate-200/60 rounded-xl bg-white">
+                                        <table class="w-full text-left text-[11px]">
+                                            <thead>
+                                                <tr class="border-b border-slate-100 bg-slate-50 font-bold text-slate-500">
+                                                    <th class="py-2 px-3">Date</th>
+                                                    <th class="py-2 px-2">Payment #</th>
+                                                    <th class="py-2 px-2">Method</th>
+                                                    <th class="py-2 px-2 text-right">Amount</th>
+                                                    <th class="py-2 px-3 text-right">Remaining</th>
+                                                    <th class="py-2 px-2">Recorded By</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-slate-100">
+                                                @foreach ($cust->creditPayments as $cPay)
+                                                    <tr class="hover:bg-slate-50">
+                                                        <td class="py-1.5 px-3 text-slate-600 whitespace-nowrap">{{ $cPay->payment_date->format('M d, Y') }}</td>
+                                                        <td class="py-1.5 px-2 font-mono text-[10px] text-blue-700 font-bold">{{ $cPay->payment_number }}</td>
+                                                        <td class="py-1.5 px-2">
+                                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold {{ $cPay->payment_method === 'Cash' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700' }}">
+                                                                {{ $cPay->payment_method }}
+                                                            </span>
+                                                        </td>
+                                                        <td class="py-1.5 px-2 text-right font-bold text-emerald-600 whitespace-nowrap">+₱{{ number_format($cPay->amount, 2) }}</td>
+                                                        <td class="py-1.5 px-3 text-right whitespace-nowrap font-medium {{ $cPay->remaining_balance <= 0 ? 'text-emerald-700' : 'text-slate-700' }}">
+                                                            ₱{{ number_format($cPay->remaining_balance, 2) }}
+                                                        </td>
+                                                        <td class="py-1.5 px-2 text-slate-500">{{ $cPay->recorded_by_name ?? ($cPay->recorder?->name ?? 'Admin') }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                @endif
+                            </div>
+
                             <!-- Notes -->
                             @if ($cust->notes)
                                 <div class="p-3 bg-slate-50 rounded-xl text-slate-600">
@@ -226,6 +302,151 @@
                             <div class="pt-3 border-t border-slate-100 flex justify-end">
                                 <button type="button" @click="$dispatch('close-modal', 'customer-detail-{{ $cust->id }}')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Close</button>
                             </div>
+                        </div>
+                    </x-modal>
+
+                    <!-- Record Credit Payment Modal -->
+                    <x-modal name="record-payment-modal-{{ $cust->id }}" title="Record Credit Payment — {{ $cust->name }}" maxWidth="max-w-lg">
+                        <div x-data="{
+                            currentBalance: {{ (float) $amountOwed }},
+                            amount: '',
+                            paymentMethod: 'Cash',
+                            paymentDate: '{{ now()->toDateString() }}',
+                            referenceNumber: '',
+                            notes: '',
+                            setFullPayment() {
+                                this.amount = this.currentBalance.toFixed(2);
+                            },
+                            get remaining() {
+                                const amt = parseFloat(this.amount) || 0;
+                                return Math.max(0, this.currentBalance - amt).toFixed(2);
+                            },
+                            get isOverpaying() {
+                                return (parseFloat(this.amount) || 0) > this.currentBalance;
+                            },
+                            get isValidAmount() {
+                                const amt = parseFloat(this.amount) || 0;
+                                return amt > 0 && amt <= this.currentBalance;
+                            }
+                        }">
+                            <form method="POST" action="{{ route('customers.credit-payments.store', $cust) }}" class="space-y-4">
+                                @csrf
+                                <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+
+                                <!-- Outstanding Balance & Remaining Preview -->
+                                <div class="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-rose-50/70 border border-rose-100">
+                                    <div>
+                                        <span class="text-[10px] font-bold uppercase tracking-wider text-rose-600 block">Current Outstanding</span>
+                                        <span class="text-2xl font-black text-rose-900">₱{{ number_format($amountOwed, 2) }}</span>
+                                        <span class="text-xs text-rose-600 block mt-0.5">Status: {{ $cust->creditLedger?->status ?? 'Outstanding' }}</span>
+                                    </div>
+                                    <div class="text-right flex flex-col justify-between">
+                                        <div>
+                                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Remaining After</span>
+                                            <span class="text-xl font-black" :class="isOverpaying ? 'text-rose-600' : 'text-slate-800'" x-text="'₱' + remaining"></span>
+                                        </div>
+                                        <div>
+                                            <button type="button" @click="setFullPayment()" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 underline cursor-pointer">
+                                                Pay Full (₱{{ number_format($amountOwed, 2) }})
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Overpayment Warning Alert -->
+                                <div x-show="isOverpaying" x-cloak class="p-3 rounded-xl bg-rose-100 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                                    <svg class="w-4 h-4 shrink-0 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                                    </svg>
+                                    <span>Payment cannot be greater than the outstanding balance.</span>
+                                </div>
+
+                                <!-- Amount & Payment Date -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Amount (₱) *</label>
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="0.01"
+                                            max="{{ $amountOwed }}"
+                                            name="amount"
+                                            x-model="amount"
+                                            required
+                                            placeholder="0.00"
+                                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-900 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                                        >
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Payment Date *</label>
+                                        <input
+                                            type="date"
+                                            name="payment_date"
+                                            x-model="paymentDate"
+                                            required
+                                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                                        >
+                                    </div>
+                                </div>
+
+                                <!-- Payment Method & Reference Number -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Payment Method *</label>
+                                        <select
+                                            name="payment_method"
+                                            x-model="paymentMethod"
+                                            required
+                                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                                        >
+                                            <option value="Cash">Cash</option>
+                                            <option value="GCash">GCash</option>
+                                            <option value="Maya">Maya</option>
+                                            <option value="Bank Transfer">Bank Transfer</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Reference # (Optional)</label>
+                                        <input
+                                            type="text"
+                                            name="reference_number"
+                                            x-model="referenceNumber"
+                                            placeholder="GCash ref, check #..."
+                                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                                        >
+                                    </div>
+                                </div>
+
+                                <!-- Notes -->
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Notes (Optional)</label>
+                                    <textarea
+                                        name="notes"
+                                        x-model="notes"
+                                        rows="2"
+                                        placeholder="Paid at station, collected by rider..."
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                                    ></textarea>
+                                </div>
+
+                                <!-- Action Buttons -->
+                                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                                    <button
+                                        type="button"
+                                        x-on:click="$dispatch('close-modal', 'record-payment-modal-{{ $cust->id }}')"
+                                        class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        :disabled="!isValidAmount"
+                                        class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition"
+                                    >
+                                        Record Payment
+                                    </button>
+                                </div>
+                            </form>
                         </div>
                     </x-modal>
 
