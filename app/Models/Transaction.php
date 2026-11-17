@@ -17,6 +17,7 @@ class Transaction extends Model
         'description',
         'order_id',
         'payment_method',
+        'reference_number',
     ];
 
     protected function casts(): array

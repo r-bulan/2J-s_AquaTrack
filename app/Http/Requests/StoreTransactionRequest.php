@@ -20,6 +20,7 @@ class StoreTransactionRequest extends FormRequest
             'date' => 'required|date',
             'description' => 'nullable|string|max:1000',
             'payment_method' => 'required|in:Cash,GCash,Maya,Bank Transfer,Credit',
+            'reference_number' => 'nullable|string|max:100',
         ];
     }
 }

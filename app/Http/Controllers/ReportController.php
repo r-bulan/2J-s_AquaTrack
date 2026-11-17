@@ -12,8 +12,7 @@ class ReportController extends Controller
 {
     public function index(Request $request)
     {
-        $period = $request->query('period', 'month'); // week, month, year
-        [$startDate, $endDate, $periodLabel] = $this->resolveDateRange($period);
+        [$startDate, $endDate, $periodLabel, $period] = $this->resolveDateRange($request);
 
         $salesLogs = Transaction::where('type', 'income')
             ->whereBetween('date', [$startDate, $endDate])
@@ -46,17 +45,18 @@ class ReportController extends Controller
 
     public function exportPdf(Request $request)
     {
-        $period = $request->query('period', 'month');
-        [$startDate, $endDate, $periodLabel] = $this->resolveDateRange($period);
+        [$startDate, $endDate, $periodLabel, $period] = $this->resolveDateRange($request);
 
         $salesLogs = Transaction::where('type', 'income')
             ->whereBetween('date', [$startDate, $endDate])
             ->orderBy('date', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
 
         $expenseLogs = Transaction::where('type', 'expense')
             ->whereBetween('date', [$startDate, $endDate])
             ->orderBy('date', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
 
         $totalIncome = (float) $salesLogs->sum('amount');
@@ -76,32 +76,34 @@ class ReportController extends Controller
             'generatedAt'
         ));
 
-        $filename = 'twojs_report_' . now()->format('Ymd') . '.pdf';
+        $filename = 'twojs_report_' . str_replace('-', '', $startDate) . '_' . str_replace('-', '', $endDate) . '.pdf';
 
         return $pdf->download($filename);
     }
 
     public function exportSalesCsv(Request $request): StreamedResponse
     {
-        $period = $request->query('period', 'month');
-        [$startDate, $endDate] = $this->resolveDateRange($period);
+        [$startDate, $endDate] = $this->resolveDateRange($request);
 
         $transactions = Transaction::where('type', 'income')
             ->whereBetween('date', [$startDate, $endDate])
             ->orderBy('date', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
 
         $filename = 'sales_log_' . now()->format('Ymd') . '.csv';
 
         return response()->streamDownload(function () use ($transactions) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['Date', 'Type', 'Category', 'Description', 'Amount']);
+            fputcsv($handle, ['Date', 'Trans #', 'Type', 'Category', 'Reference #', 'Description', 'Amount']);
 
             foreach ($transactions as $tx) {
                 fputcsv($handle, [
                     $tx->date->format('Y-m-d'),
+                    'TXN-' . str_pad($tx->id, 5, '0', STR_PAD_LEFT),
                     'Income',
                     $tx->category,
+                    $tx->reference_number ?: 'N/A',
                     $tx->description,
                     number_format($tx->amount, 2, '.', ''),
                 ]);
@@ -112,25 +114,27 @@ class ReportController extends Controller
 
     public function exportExpenseCsv(Request $request): StreamedResponse
     {
-        $period = $request->query('period', 'month');
-        [$startDate, $endDate] = $this->resolveDateRange($period);
+        [$startDate, $endDate] = $this->resolveDateRange($request);
 
         $transactions = Transaction::where('type', 'expense')
             ->whereBetween('date', [$startDate, $endDate])
             ->orderBy('date', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
 
         $filename = 'expense_log_' . now()->format('Ymd') . '.csv';
 
         return response()->streamDownload(function () use ($transactions) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['Date', 'Type', 'Category', 'Description', 'Amount']);
+            fputcsv($handle, ['Date', 'Trans #', 'Type', 'Category', 'Reference #', 'Description', 'Amount']);
 
             foreach ($transactions as $tx) {
                 fputcsv($handle, [
                     $tx->date->format('Y-m-d'),
+                    'TXN-' . str_pad($tx->id, 5, '0', STR_PAD_LEFT),
                     'Expense',
                     $tx->category,
+                    $tx->reference_number ?: 'N/A',
                     $tx->description,
                     number_format($tx->amount, 2, '.', ''),
                 ]);
@@ -139,8 +143,35 @@ class ReportController extends Controller
         }, $filename, ['Content-Type' => 'text/csv']);
     }
 
-    protected function resolveDateRange(string $period): array
+    /**
+     * Resolve date range from custom parameters or standard rolling periods.
+     *
+     * @param Request $request
+     * @return array [startDate, endDate, periodLabel, period]
+     */
+    protected function resolveDateRange(Request $request): array
     {
+        // Check if custom date range parameters are provided or custom period requested
+        if ($request->has('start_date') || $request->has('end_date') || $request->query('period') === 'custom') {
+            $validated = $request->validate([
+                'start_date' => ['required', 'date'],
+                'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            ], [
+                'start_date.required' => 'The start date is required.',
+                'start_date.date' => 'The start date must be a valid date.',
+                'end_date.required' => 'The end date is required.',
+                'end_date.date' => 'The end date must be a valid date.',
+                'end_date.after_or_equal' => 'The end date must be on or after the start date.',
+            ]);
+
+            $start = Carbon::parse($validated['start_date'])->toDateString();
+            $end = Carbon::parse($validated['end_date'])->toDateString();
+            $label = sprintf('Custom Range (%s to %s)', Carbon::parse($start)->format('M d, Y'), Carbon::parse($end)->format('M d, Y'));
+
+            return [$start, $end, $label, 'custom'];
+        }
+
+        $period = $request->query('period', 'month');
         $today = now()->startOfDay();
 
         return match ($period) {
@@ -148,16 +179,19 @@ class ReportController extends Controller
                 now()->subDays(6)->toDateString(),
                 $today->toDateString(),
                 'Past 7 Days (Weekly Summary)',
+                'week',
             ],
             'year' => [
                 now()->subDays(364)->toDateString(),
                 $today->toDateString(),
                 'Past 365 Days (Yearly Summary)',
+                'year',
             ],
             default => [
                 now()->subDays(29)->toDateString(),
                 $today->toDateString(),
                 'Past 30 Days (Monthly Summary)',
+                'month',
             ],
         };
     }

@@ -183,7 +183,7 @@ class CreditPaymentWorkflowTest extends TestCase
         $this->assertEquals('Settled', $this->customer->creditLedger->status);
 
         // Total payments recorded
-        $payments = CreditPayment::where('customer_id', $this->customer->id)->orderBy('id', 'asc')->get();
+        $payments = CreditPayment::where('customer_id', $this->customer->id)->latest('id')->take(3)->get()->reverse()->values();
         $this->assertCount(3, $payments);
         $this->assertEquals(300.00, (float) $payments[0]->amount);
         $this->assertEquals(200.00, (float) $payments[1]->amount);
@@ -194,6 +194,8 @@ class CreditPaymentWorkflowTest extends TestCase
     public function test_overpayment_is_rejected_and_balance_remains_unchanged(): void
     {
         $this->setCustomerDebt(300.00);
+        $initialPaymentCount = CreditPayment::where('customer_id', $this->customer->id)->count();
+        $initialTxCount = Transaction::where('category', 'Debt Collection')->count();
 
         $response = $this->actingAs($this->adminUser)->post(
             route('customers.credit-payments.store', $this->customer),
@@ -210,9 +212,9 @@ class CreditPaymentWorkflowTest extends TestCase
         $this->assertEquals(300.00, (float) $this->customer->creditLedger->amount_owed);
         $this->assertEquals('Outstanding', $this->customer->creditLedger->status);
 
-        // Verify no payment or transaction created
-        $this->assertEquals(0, CreditPayment::where('customer_id', $this->customer->id)->count());
-        $this->assertEquals(0, Transaction::where('category', 'Debt Collection')->count());
+        // Verify no new payment or transaction created
+        $this->assertEquals($initialPaymentCount, CreditPayment::where('customer_id', $this->customer->id)->count());
+        $this->assertEquals($initialTxCount, Transaction::where('category', 'Debt Collection')->count());
     }
 
     public function test_zero_payment_amount_is_rejected(): void

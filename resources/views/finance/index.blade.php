@@ -1,6 +1,17 @@
 <x-layouts.app title="Finance & Bookkeeping">
     <x-page-header title="Finance & Bookkeeping" subtitle="Station revenue logs, utility expenses, operational costs, and net margins">
         <div class="flex items-center gap-2 flex-wrap">
+            <button
+                type="button"
+                x-data
+                x-on:click="$dispatch('open-modal', 'export-pdf-modal')"
+                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition cursor-pointer"
+            >
+                <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>Generate PDF Report</span>
+            </button>
             <a
                 href="{{ route('credit-payments.index') }}"
                 class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-sm transition"
@@ -118,7 +129,7 @@
                         type="text"
                         name="search"
                         value="{{ $search }}"
-                        placeholder="Search category or note..."
+                        placeholder="Search category, note, or ref..."
                         class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                     >
                     <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -140,9 +151,11 @@
                             <th class="py-3.5 px-4 sm:px-6">Date</th>
                             <th class="py-3.5 px-4">Type</th>
                             <th class="py-3.5 px-4">Category</th>
+                            <th class="py-3.5 px-4">Ref #</th>
                             <th class="py-3.5 px-4">Description</th>
                             <th class="py-3.5 px-4">Payment Method</th>
-                            <th class="py-3.5 px-4 sm:px-6 text-right">Amount</th>
+                            <th class="py-3.5 px-4 text-right">Amount</th>
+                            <th class="py-3.5 px-4 sm:px-6 text-center">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-xs">
@@ -157,7 +170,16 @@
                                 <td class="py-3.5 px-4 font-bold text-slate-800">
                                     {{ $tx->category }}
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-600 max-w-sm truncate" title="{{ $tx->description }}">
+                                <td class="py-3.5 px-4 font-mono whitespace-nowrap">
+                                    @if ($tx->reference_number)
+                                        <span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                                            {{ $tx->reference_number }}
+                                        </span>
+                                    @else
+                                        <span class="text-slate-400 font-normal">N/A</span>
+                                    @endif
+                                </td>
+                                <td class="py-3.5 px-4 text-slate-600 max-w-xs truncate" title="{{ $tx->description }}">
                                     {{ $tx->description ?: '-' }}
                                     @if ($tx->order_id)
                                         <span class="text-[10px] text-blue-600 ml-1 font-semibold">(Order #{{ $tx->order_id }})</span>
@@ -166,8 +188,17 @@
                                 <td class="py-3.5 px-4 text-slate-500">
                                     {{ $tx->payment_method }}
                                 </td>
-                                <td class="py-3.5 px-4 sm:px-6 text-right font-bold whitespace-nowrap {{ $tx->type === 'income' ? 'text-emerald-600' : 'text-rose-600' }}">
+                                <td class="py-3.5 px-4 text-right font-bold whitespace-nowrap {{ $tx->type === 'income' ? 'text-emerald-600' : 'text-rose-600' }}">
                                     {{ $tx->type === 'income' ? '+' : '-' }}₱{{ number_format($tx->amount, 2) }}
+                                </td>
+                                <td class="py-3.5 px-4 sm:px-6 text-center">
+                                    <button
+                                        type="button"
+                                        x-on:click="$dispatch('open-modal', 'view-transaction-{{ $tx->id }}')"
+                                        class="px-2.5 py-1 rounded-lg text-blue-600 hover:text-blue-800 hover:bg-blue-50 font-semibold text-xs transition cursor-pointer"
+                                    >
+                                        Details
+                                    </button>
                                 </td>
                             </tr>
                         @endforeach
@@ -180,6 +211,88 @@
             </div>
         @endif
     </div>
+
+    <!-- Modals for Transaction Details -->
+    @foreach ($transactions as $tx)
+        <x-modal name="view-transaction-{{ $tx->id }}" title="Transaction Details — #TXN-{{ str_pad($tx->id, 5, '0', STR_PAD_LEFT) }}" maxWidth="max-w-md">
+            <div class="space-y-4 text-xs">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] font-bold block">Transaction ID</span>
+                        <span class="font-mono font-bold text-slate-800 text-sm">#TXN-{{ str_pad($tx->id, 5, '0', STR_PAD_LEFT) }}</span>
+                    </div>
+                    <div>
+                        <x-status-badge :status="ucfirst($tx->type)" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] font-bold block">Date</span>
+                        <span class="font-semibold text-slate-800">{{ $tx->date->format('F d, Y') }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] font-bold block">Category</span>
+                        <span class="font-semibold text-slate-800">{{ $tx->category }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] font-bold block">Payment Method</span>
+                        <span class="font-semibold text-slate-800">{{ $tx->payment_method }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] font-bold block">Amount</span>
+                        <span class="font-black text-sm {{ $tx->type === 'income' ? 'text-emerald-600' : 'text-rose-600' }}">
+                            ₱{{ number_format($tx->amount, 2) }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="p-3 bg-slate-50 rounded-xl space-y-1">
+                    <span class="text-slate-400 uppercase text-[10px] font-bold block">External Receipt / Reference #</span>
+                    <div class="font-mono font-bold text-slate-800 text-xs">
+                        @if ($tx->reference_number)
+                            <span class="text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200/60 inline-block">
+                                {{ $tx->reference_number }}
+                            </span>
+                        @else
+                            <span class="text-slate-400 font-normal">N/A (No external reference recorded)</span>
+                        @endif
+                    </div>
+                </div>
+
+                <div>
+                    <span class="text-slate-400 uppercase text-[10px] font-bold block mb-1">Description / Notes</span>
+                    <p class="text-slate-700 bg-white p-3 rounded-xl border border-slate-100 leading-relaxed">
+                        {{ $tx->description ?: 'No description provided.' }}
+                    </p>
+                </div>
+
+                @if ($tx->order_id)
+                    <div class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-blue-800 flex items-center justify-between">
+                        <span>Associated Delivery Order:</span>
+                        <span class="font-bold font-mono">Order #{{ $tx->order_id }}</span>
+                    </div>
+                @endif
+
+                @if ($tx->creditPayment)
+                    <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100 text-[11px] text-emerald-800 flex items-center justify-between">
+                        <span>Associated Credit Repayment:</span>
+                        <span class="font-bold font-mono">{{ $tx->creditPayment->payment_number }}</span>
+                    </div>
+                @endif
+
+                <div class="pt-3 border-t border-slate-100 flex justify-end">
+                    <button
+                        type="button"
+                        x-on:click="$dispatch('close-modal', 'view-transaction-{{ $tx->id }}')"
+                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
+                    >
+                        Close
+                    </button>
+                </div>
+            </div>
+        </x-modal>
+    @endforeach
 
     <!-- Record Transaction Modal -->
     <x-modal name="add-transaction-modal" title="Record Manual Transaction" maxWidth="max-w-md">
@@ -231,6 +344,20 @@
             </div>
 
             <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Reference / Receipt # (Optional)
+                </label>
+                <input
+                    type="text"
+                    name="reference_number"
+                    maxlength="100"
+                    placeholder="e.g. Meralco OR #12345, Manila Water Ref, Check #"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800"
+                >
+                <p class="text-[11px] text-slate-400 mt-1">External bill, invoice, or official receipt reference number.</p>
+            </div>
+
+            <div>
                 <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Description</label>
                 <textarea name="description" rows="2" placeholder="Invoice details, payee, or notes..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"></textarea>
             </div>
@@ -238,6 +365,79 @@
             <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
                 <button type="button" @click="$dispatch('close-modal', 'add-transaction-modal')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
                 <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Save Transaction</button>
+            </div>
+        </form>
+    </x-modal>
+
+    <!-- Generate Financial PDF Report Modal -->
+    <x-modal name="export-pdf-modal" title="Generate Financial PDF Report" maxWidth="max-w-md">
+        <form method="GET" action="{{ route('reports.pdf') }}" x-data="{
+            startDate: '{{ now()->startOfMonth()->toDateString() }}',
+            endDate: '{{ now()->toDateString() }}',
+            get isInvalidRange() {
+                return this.startDate && this.endDate && this.endDate < this.startDate;
+            }
+        }" class="space-y-4">
+            <input type="hidden" name="period" value="custom">
+
+            <p class="text-xs text-slate-600">
+                Generate an official BIR-style financial PDF summary statement covering all income, expenses, and reference numbers for your selected date range.
+            </p>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Start Date *</label>
+                    <input
+                        type="date"
+                        name="start_date"
+                        x-model="startDate"
+                        required
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                    >
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">End Date *</label>
+                    <input
+                        type="date"
+                        name="end_date"
+                        x-model="endDate"
+                        :min="startDate"
+                        required
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                    >
+                </div>
+            </div>
+
+            <div x-show="isInvalidRange" x-cloak class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                End Date cannot be earlier than Start Date.
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <a
+                    href="{{ route('reports.index') }}"
+                    class="text-xs text-blue-600 hover:text-blue-800 font-semibold"
+                >
+                    Go to Full Reports →
+                </a>
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        x-on:click="$dispatch('close-modal', 'export-pdf-modal')"
+                        class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="isInvalidRange"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed shadow-xs transition"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span>Generate PDF</span>
+                    </button>
+                </div>
             </div>
         </form>
     </x-modal>

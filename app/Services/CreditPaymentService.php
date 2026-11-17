@@ -137,6 +137,7 @@ class CreditPaymentService
                     !empty($payment->notes) ? ' - ' . $payment->notes : ''
                 ),
                 'payment_method' => $method,
+                'reference_number' => $data['reference_number'] ?? null,
             ]);
 
             $payment->update(['transaction_id' => $transaction->id]);
