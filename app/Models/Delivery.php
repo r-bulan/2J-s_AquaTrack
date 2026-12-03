@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -43,6 +44,12 @@ class Delivery extends Model
         'resolved_at',
         'resolved_by_user_id',
         'delivery_date',
+        'eta_start',
+        'eta_end',
+        'eta_notes',
+        'is_delayed',
+        'eta_updated_at',
+        'eta_updated_by_user_id',
         'proof_photo',
         'signature',
         'notes',
@@ -57,6 +64,10 @@ class Delivery extends Model
     {
         return [
             'delivery_date' => 'date',
+            'eta_start' => 'datetime',
+            'eta_end' => 'datetime',
+            'is_delayed' => 'boolean',
+            'eta_updated_at' => 'datetime',
             'failed_at' => 'datetime',
             'resolved_at' => 'datetime',
             'route_order' => 'integer',
@@ -110,5 +121,63 @@ class Delivery extends Model
     public function resolvedByUser()
     {
         return $this->belongsTo(User::class, 'resolved_by_user_id');
+    }
+
+    public function etaUpdatedBy()
+    {
+        return $this->belongsTo(User::class, 'eta_updated_by_user_id');
+    }
+
+    public function updates()
+    {
+        return $this->hasMany(DeliveryUpdate::class)->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+    }
+
+    public function latestUpdate()
+    {
+        return $this->hasOne(DeliveryUpdate::class)->latestOfMany('id');
+    }
+
+    public static function formatEtaRange(?CarbonInterface $start, ?CarbonInterface $end): ?string
+    {
+        if (!$start) {
+            return null;
+        }
+
+        if (!$end || $start->equalTo($end)) {
+            return $start->format('M d, Y, g:i A');
+        }
+
+        if ($start->isSameDay($end)) {
+            return $start->format('M d, Y, g:i A') . ' – ' . $end->format('g:i A');
+        }
+
+        return $start->format('M d, Y, g:i A') . ' – ' . $end->format('M d, Y, g:i A');
+    }
+
+    public function getFormattedEtaAttribute(): ?string
+    {
+        return static::formatEtaRange($this->eta_start, $this->eta_end);
+    }
+
+    public function getHasEtaAttribute(): bool
+    {
+        return $this->eta_start !== null;
+    }
+
+    public function getCustomerStatusMessageAttribute(): string
+    {
+        return match ($this->status) {
+            'Delivered' => 'Your water delivery has been completed.',
+            'Failed' => $this->failure_resolution === self::RESOLUTION_CANCELLED
+                ? 'This delivery could not be completed and the order was cancelled.'
+                : 'Delivery was unsuccessful (' . ($this->failure_reason ?: 'delivery issue') . '). Our team will review and coordinate a rescheduled delivery.',
+            'En Route' => $this->is_delayed
+                ? 'Your delivery is currently delayed. Our rider is on the way and will arrive as soon as possible.'
+                : 'Rider ' . ($this->rider_name ?: 'assigned') . ' is on the way with your water delivery.',
+            default => $this->is_delayed
+                ? 'Your scheduled delivery is experiencing a delay. Thank you for your patience.'
+                : 'Your order is confirmed and assigned to Rider ' . ($this->rider_name ?: 'our delivery team') . '.',
+        };
     }
 }

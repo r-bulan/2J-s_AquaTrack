@@ -131,6 +131,11 @@
                                             {{ $order->rider_name }}
                                         </div>
                                         <div class="text-[10px] text-slate-400">Route #{{ $order->route_order }}</div>
+                                        @if ($order->delivery?->formatted_eta && in_array($order->status, ['Confirmed', 'Out for Delivery'], true))
+                                            <div class="mt-0.5 text-[10px] font-semibold {{ $order->delivery->is_delayed ? 'text-amber-700' : 'text-blue-600' }}">
+                                                {{ $order->delivery->is_delayed ? 'Delayed • ' : '' }}ETA: {{ $order->delivery->formatted_eta }}
+                                            </div>
+                                        @endif
                                     @else
                                         <span class="text-slate-400 italic">Unassigned</span>
                                     @endif
@@ -186,6 +191,22 @@
                                                     <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Route Queue Order</label>
                                                     <input type="number" name="route_order" value="{{ $order->route_order ?: 1 }}" min="1" max="99" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800">
                                                     <p class="text-[11px] text-slate-400 mt-1">Lower numbers will be delivered first in the queue.</p>
+                                                </div>
+
+                                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                    <div>
+                                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Estimated Arrival (Optional)</label>
+                                                        <input type="datetime-local" name="eta_start" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800">
+                                                    </div>
+                                                    <div>
+                                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Window End (Optional)</label>
+                                                        <input type="datetime-local" name="eta_end" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800">
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Delivery Notes (Optional)</label>
+                                                    <input type="text" name="eta_notes" maxlength="500" placeholder="Optional note visible to customer..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800">
                                                 </div>
 
                                                 <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">

@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Models\Delivery;
 use App\Models\DeliveryAttempt;
+use App\Models\DeliveryUpdate;
 use App\Models\JugInventoryMovement;
 use App\Models\Order;
 use App\Models\Rider;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -26,9 +28,9 @@ class DeliveryService
     /**
      * Create or update delivery record when an order is confirmed and assigned a rider.
      */
-    public function assignRiderToOrder(Order $order, Rider $rider, int $routeOrder = 99): Delivery
+    public function assignRiderToOrder(Order $order, Rider $rider, int $routeOrder = 99, ?array $etaData = null): Delivery
     {
-        return DB::transaction(function () use ($order, $rider, $routeOrder) {
+        return DB::transaction(function () use ($order, $rider, $routeOrder, $etaData) {
             $existingDelivery = Delivery::where('order_id', $order->id)->first();
             $wasAlreadyActiveWithRider = $existingDelivery && in_array($existingDelivery->status, ['Assigned', 'En Route'], true);
             $prevSummary = $this->jugInventoryService->getSummary();
@@ -42,23 +44,45 @@ class DeliveryService
                 'status' => 'Confirmed',
             ]);
 
+            $deliveryPayload = [
+                'customer_name' => $order->customer_name,
+                'customer_phone' => $order->customer?->phone,
+                'address' => $order->delivery_address ?: ($order->customer?->address ?? 'Station Pickup'),
+                'area' => $order->customer?->area,
+                'rider_id' => $rider->id,
+                'rider_name' => $rider->name,
+                'route_order' => $routeOrder,
+                'status' => 'Assigned',
+                'is_delayed' => false,
+                'jug_count' => $order->jug_count,
+                'round_count' => $order->round_count,
+                'flat_count' => $order->flat_count,
+                'gallon_type' => $order->gallon_type,
+                'notes' => $order->notes,
+            ];
+
+            if ($etaData !== null) {
+                $etaStart = !empty($etaData['eta_start']) ? Carbon::parse($etaData['eta_start']) : null;
+                $etaEnd = ($etaStart && !empty($etaData['eta_end'])) ? Carbon::parse($etaData['eta_end']) : null;
+                if ($etaStart && $etaEnd && $etaEnd->lt($etaStart)) {
+                    throw new \InvalidArgumentException('Estimated arrival end time must be after or equal to the start time.');
+                }
+                $etaNotes = isset($etaData['eta_notes']) && trim((string) $etaData['eta_notes']) !== ''
+                    ? trim((string) $etaData['eta_notes'])
+                    : null;
+
+                if ($etaStart !== null || $etaNotes !== null) {
+                    $deliveryPayload['eta_start'] = $etaStart;
+                    $deliveryPayload['eta_end'] = $etaEnd;
+                    $deliveryPayload['eta_notes'] = $etaNotes;
+                    $deliveryPayload['eta_updated_at'] = now();
+                    $deliveryPayload['eta_updated_by_user_id'] = Auth::id();
+                }
+            }
+
             $delivery = Delivery::updateOrCreate(
                 ['order_id' => $order->id],
-                [
-                    'customer_name' => $order->customer_name,
-                    'customer_phone' => $order->customer?->phone,
-                    'address' => $order->delivery_address ?: ($order->customer?->address ?? 'Station Pickup'),
-                    'area' => $order->customer?->area,
-                    'rider_id' => $rider->id,
-                    'rider_name' => $rider->name,
-                    'route_order' => $routeOrder,
-                    'status' => 'Assigned',
-                    'jug_count' => $order->jug_count,
-                    'round_count' => $order->round_count,
-                    'flat_count' => $order->flat_count,
-                    'gallon_type' => $order->gallon_type,
-                    'notes' => $order->notes,
-                ]
+                $deliveryPayload
             );
 
             // Record initial delivery attempt if none exists yet
@@ -93,6 +117,18 @@ class DeliveryService
                 description: sprintf('Assigned Rider %s to Order #%d (Route #%d)', $rider->name, $order->id, $routeOrder)
             );
 
+            $formattedEta = $delivery->formatted_eta;
+            $assignMsg = $formattedEta
+                ? "Rider {$rider->name} has been assigned to your order. Estimated arrival: {$formattedEta} (estimate only, not guaranteed)."
+                : "Rider {$rider->name} has been assigned to your order and will prepare for dispatch.";
+            $this->recordDeliveryUpdate(
+                $delivery,
+                DeliveryUpdate::EVENT_RIDER_ASSIGNED,
+                'Rider Assigned',
+                $assignMsg,
+                $delivery->eta_notes
+            );
+
             if (!$wasAlreadyActiveWithRider) {
                 $newSummary = $this->jugInventoryService->getSummary();
                 $this->jugInventoryService->recordOperationalMovement(
@@ -118,16 +154,38 @@ class DeliveryService
     /**
      * Rider starts delivery: Assigned -> En Route
      */
-    public function startDelivery(Delivery $delivery): Delivery
+    public function startDelivery(Delivery $delivery, ?array $etaData = null): Delivery
     {
-        return DB::transaction(function () use ($delivery) {
+        return DB::transaction(function () use ($delivery, $etaData) {
             $lockedDelivery = Delivery::lockForUpdate()->with('order')->findOrFail($delivery->id);
 
             if ($lockedDelivery->status !== 'Assigned') {
                 throw new \DomainException("Cannot start delivery in '{$lockedDelivery->status}' status.");
             }
 
-            $lockedDelivery->update(['status' => 'En Route']);
+            $updates = ['status' => 'En Route'];
+            if ($etaData !== null) {
+                if (!empty($etaData['eta_start'])) {
+                    $etaStart = Carbon::parse($etaData['eta_start']);
+                    $etaEnd = !empty($etaData['eta_end']) ? Carbon::parse($etaData['eta_end']) : null;
+                    if ($etaEnd && $etaEnd->lt($etaStart)) {
+                        throw new \InvalidArgumentException('Estimated arrival end time must be after or equal to the start time.');
+                    }
+                    $updates['eta_start'] = $etaStart;
+                    $updates['eta_end'] = $etaEnd;
+                    $updates['eta_updated_at'] = now();
+                    $updates['eta_updated_by_user_id'] = Auth::id();
+                }
+                if (array_key_exists('eta_notes', $etaData)) {
+                    $updates['eta_notes'] = isset($etaData['eta_notes']) && trim((string) $etaData['eta_notes']) !== ''
+                        ? trim((string) $etaData['eta_notes'])
+                        : null;
+                    $updates['eta_updated_at'] = now();
+                    $updates['eta_updated_by_user_id'] = Auth::id();
+                }
+            }
+
+            $lockedDelivery->update($updates);
             $lockedDelivery->order->update(['status' => 'Out for Delivery']);
 
             // Update current attempt status to En Route
@@ -147,6 +205,18 @@ class DeliveryService
                 entityType: 'Delivery',
                 entityId: $lockedDelivery->id,
                 description: sprintf('Delivery #%d for Order #%d is now En Route', $lockedDelivery->id, $lockedDelivery->order_id)
+            );
+
+            $formattedEta = $lockedDelivery->formatted_eta;
+            $enRouteMsg = $formattedEta
+                ? "Rider {$lockedDelivery->rider_name} is on the way. Estimated arrival: {$formattedEta} (estimate only, not guaranteed)."
+                : "Rider {$lockedDelivery->rider_name} is now out for delivery with your order.";
+            $this->recordDeliveryUpdate(
+                $lockedDelivery,
+                DeliveryUpdate::EVENT_EN_ROUTE,
+                'Out for Delivery',
+                $enRouteMsg,
+                $lockedDelivery->eta_notes
             );
 
             return $lockedDelivery;
@@ -196,6 +266,7 @@ class DeliveryService
 
             $lockedDelivery->update([
                 'status' => 'Delivered',
+                'is_delayed' => false,
                 'failure_resolution' => Delivery::RESOLUTION_RESOLVED,
                 'delivery_date' => now()->toDateString(),
                 'proof_photo' => $photoPath,
@@ -245,6 +316,14 @@ class DeliveryService
                 description: sprintf('Delivery #%d (Order #%d) marked Delivered by Rider %s (Returned Jugs: %d)', $lockedDelivery->id, $order->id, $lockedDelivery->rider_name, $returnedCount)
             );
 
+            $this->recordDeliveryUpdate(
+                $lockedDelivery,
+                DeliveryUpdate::EVENT_DELIVERED,
+                'Delivery Completed',
+                "Your water delivery has been completed by Rider {$lockedDelivery->rider_name}.",
+                $notes ?: null
+            );
+
             $newSummary = $this->jugInventoryService->getSummary();
             $newCustomerHeld = (int) ($order->customer()->first()?->jugLedger?->jugs_held ?? 0);
             $this->jugInventoryService->recordOperationalMovement(
@@ -292,6 +371,7 @@ class DeliveryService
 
             $lockedDelivery->update([
                 'status' => 'Failed',
+                'is_delayed' => false,
                 'failure_reason' => $reason,
                 'failure_notes' => $notes,
                 'failed_at' => now(),
@@ -343,6 +423,15 @@ class DeliveryService
                 )
             );
 
+            $this->recordDeliveryUpdate(
+                $lockedDelivery,
+                DeliveryUpdate::EVENT_FAILED,
+                'Delivery Unsuccessful',
+                "Delivery could not be completed ({$reason}). Our station team will review and coordinate a rescheduled delivery.",
+                $notes ?: null,
+                $user
+            );
+
             $newSummary = $this->jugInventoryService->getSummary();
             $this->jugInventoryService->recordOperationalMovement(
                 movementType: JugInventoryMovement::TYPE_DELIVERY_FAILED,
@@ -373,9 +462,10 @@ class DeliveryService
         string $newDate,
         ?string $preferredTime = null,
         ?int $routeOrder = 99,
-        ?User $user = null
+        ?User $user = null,
+        ?array $etaData = null
     ): Delivery {
-        return DB::transaction(function () use ($delivery, $rider, $newDate, $preferredTime, $routeOrder, $user) {
+        return DB::transaction(function () use ($delivery, $rider, $newDate, $preferredTime, $routeOrder, $user, $etaData) {
             $lockedDelivery = Delivery::lockForUpdate()->with('order')->findOrFail($delivery->id);
 
             if ($lockedDelivery->status !== 'Failed') {
@@ -392,6 +482,16 @@ class DeliveryService
             $prevRiderJugs = $prevSummary['jugs_with_riders'];
             $prevAvail = $prevSummary['raw_available'];
 
+            $etaStart = ($etaData && !empty($etaData['eta_start'])) ? Carbon::parse($etaData['eta_start']) : null;
+            $etaEnd = ($etaStart && $etaData && !empty($etaData['eta_end'])) ? Carbon::parse($etaData['eta_end']) : null;
+            if ($etaStart && $etaEnd && $etaEnd->lt($etaStart)) {
+                throw new \InvalidArgumentException('Estimated arrival end time must be after or equal to the start time.');
+            }
+            $etaNotes = ($etaData && isset($etaData['eta_notes']) && trim((string) $etaData['eta_notes']) !== '')
+                ? trim((string) $etaData['eta_notes'])
+                : null;
+            $hasNewEtaFields = $etaStart !== null || $etaNotes !== null;
+
             $lockedDelivery->update([
                 'status' => 'Assigned',
                 'rider_id' => $rider->id,
@@ -402,6 +502,12 @@ class DeliveryService
                 'failure_resolution' => Delivery::RESOLUTION_RESCHEDULED,
                 'resolved_at' => now(),
                 'resolved_by_user_id' => $userId,
+                'eta_start' => $etaStart,
+                'eta_end' => $etaEnd,
+                'eta_notes' => $etaNotes,
+                'is_delayed' => false,
+                'eta_updated_at' => $hasNewEtaFields ? now() : null,
+                'eta_updated_by_user_id' => $hasNewEtaFields ? $userId : null,
             ]);
 
             // Parent order returns to Confirmed status
@@ -439,6 +545,20 @@ class DeliveryService
                     $newDate,
                     $nextAttemptNum
                 )
+            );
+
+            $formattedEta = $lockedDelivery->formatted_eta;
+            $formattedDate = Carbon::parse($newDate)->format('M d, Y');
+            $rescheduleMsg = $formattedEta
+                ? "Your delivery has been rescheduled to {$formattedDate} with Rider {$rider->name}. Estimated arrival: {$formattedEta} (estimate only, not guaranteed)."
+                : "Your delivery has been rescheduled to {$formattedDate} with Rider {$rider->name}.";
+            $this->recordDeliveryUpdate(
+                $lockedDelivery,
+                DeliveryUpdate::EVENT_RESCHEDULED,
+                'Delivery Rescheduled',
+                $rescheduleMsg,
+                $etaNotes,
+                $user
             );
 
             $newSummary = $this->jugInventoryService->getSummary();
@@ -479,6 +599,7 @@ class DeliveryService
 
             $lockedDelivery->update([
                 'status' => 'Failed',
+                'is_delayed' => false,
                 'failure_resolution' => Delivery::RESOLUTION_CANCELLED,
                 'resolved_at' => now(),
                 'resolved_by_user_id' => $userId,
@@ -504,7 +625,139 @@ class DeliveryService
                 )
             );
 
+            $this->recordDeliveryUpdate(
+                $lockedDelivery,
+                DeliveryUpdate::EVENT_CANCELLED,
+                'Order Cancelled',
+                "Your order could not be completed and was cancelled. Reason: {$reason}.",
+                $reason,
+                $user
+            );
+
             return $lockedDelivery;
         });
+    }
+
+    /**
+     * Set, update, mark delayed, or clear optional Estimated Time of Delivery (ETA).
+     */
+    public function updateEta(Delivery $delivery, array $data, ?User $user = null): Delivery
+    {
+        return DB::transaction(function () use ($delivery, $data, $user) {
+            $lockedDelivery = Delivery::lockForUpdate()->with('order')->findOrFail($delivery->id);
+
+            if (!in_array($lockedDelivery->status, ['Assigned', 'En Route'], true) || $lockedDelivery->order?->status === 'Cancelled') {
+                throw new \DomainException("Cannot update estimated delivery time for a delivery in '{$lockedDelivery->status}' status.");
+            }
+
+            $actorId = $user?->id ?? Auth::id();
+            $clearEta = !empty($data['clear_eta']);
+            $isDelayed = !empty($data['is_delayed']);
+            $etaNotes = isset($data['eta_notes']) && trim((string) $data['eta_notes']) !== ''
+                ? trim((string) $data['eta_notes'])
+                : null;
+
+            if ($clearEta) {
+                $etaStart = null;
+                $etaEnd = null;
+            } else {
+                $etaStart = !empty($data['eta_start']) ? Carbon::parse($data['eta_start']) : null;
+                $etaEnd = ($etaStart && !empty($data['eta_end'])) ? Carbon::parse($data['eta_end']) : null;
+            }
+
+            if ($etaStart && $etaEnd && $etaEnd->lt($etaStart)) {
+                throw new \InvalidArgumentException('Estimated arrival end time must be after or equal to the start time.');
+            }
+
+            $hadEta = $lockedDelivery->eta_start !== null;
+
+            $lockedDelivery->update([
+                'eta_start' => $etaStart,
+                'eta_end' => $etaEnd,
+                'eta_notes' => $etaNotes,
+                'is_delayed' => $isDelayed,
+                'eta_updated_at' => now(),
+                'eta_updated_by_user_id' => $actorId,
+            ]);
+
+            $formattedEta = Delivery::formatEtaRange($etaStart, $etaEnd);
+
+            if ($isDelayed) {
+                $eventType = DeliveryUpdate::EVENT_ETA_DELAYED;
+                $title = 'Delivery Delayed';
+                $message = $formattedEta
+                    ? "Your delivery is experiencing a delay. Updated estimated arrival: {$formattedEta} (estimate only, not guaranteed)."
+                    : "Your delivery is experiencing a delay. An updated estimated arrival time will be shared once available.";
+            } elseif ($etaStart && !$hadEta) {
+                $eventType = DeliveryUpdate::EVENT_ETA_SET;
+                $title = 'Estimated Arrival Time Set';
+                $message = "Estimated arrival time is {$formattedEta} (estimate only, subject to route conditions).";
+            } elseif ($etaStart && $hadEta) {
+                $eventType = DeliveryUpdate::EVENT_ETA_UPDATED;
+                $title = 'Estimated Arrival Time Updated';
+                $message = "Your estimated arrival time has been updated to {$formattedEta} (estimate only, subject to route conditions).";
+            } else {
+                $eventType = DeliveryUpdate::EVENT_ETA_UPDATED;
+                $title = 'Delivery Update Posted';
+                if ($clearEta) {
+                    $message = 'Estimated arrival time is currently unavailable. We will update you when a new estimate is ready.';
+                } elseif ($etaNotes) {
+                    $message = "Delivery update: {$etaNotes}";
+                } else {
+                    $message = 'Your delivery details were updated.';
+                }
+            }
+
+            $this->recordDeliveryUpdate(
+                $lockedDelivery,
+                $eventType,
+                $title,
+                $message,
+                $etaNotes,
+                $user
+            );
+
+            $this->activityLogService->log(
+                action: 'Delivery ETA Updated',
+                entityType: 'Delivery',
+                entityId: $lockedDelivery->id,
+                description: sprintf(
+                    'Delivery #%d (Order #%d) ETA updated%s%s',
+                    $lockedDelivery->id,
+                    $lockedDelivery->order_id,
+                    $formattedEta ? " to {$formattedEta}" : ' (cleared/unavailable)',
+                    $isDelayed ? ' [Marked Delayed]' : ''
+                )
+            );
+
+            return $lockedDelivery->fresh(['order', 'updates']);
+        });
+    }
+
+    private function recordDeliveryUpdate(
+        Delivery $delivery,
+        string $eventType,
+        string $title,
+        string $message,
+        ?string $notes = null,
+        ?User $user = null
+    ): DeliveryUpdate {
+        $actor = $user ?? Auth::user();
+
+        return DeliveryUpdate::create([
+            'delivery_id' => $delivery->id,
+            'order_id' => $delivery->order_id,
+            'customer_id' => $delivery->order?->customer_id,
+            'event_type' => $eventType,
+            'status' => $delivery->status,
+            'title' => $title,
+            'message' => $message,
+            'eta_start' => $delivery->eta_start,
+            'eta_end' => $delivery->eta_end,
+            'is_delayed' => (bool) $delivery->is_delayed,
+            'notes' => $notes,
+            'updated_by_user_id' => $actor?->id,
+            'updated_by_name' => $actor?->name ?? 'System',
+        ]);
     }
 }

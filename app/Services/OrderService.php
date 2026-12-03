@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Models\DeliveryUpdate;
 use App\Models\JugInventoryMovement;
 use App\Models\Order;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class OrderService
@@ -127,7 +129,26 @@ class OrderService
             ]);
 
             if ($order->delivery) {
-                $order->delivery->update(['status' => 'Failed']);
+                $order->delivery->update([
+                    'status' => 'Failed',
+                    'is_delayed' => false,
+                ]);
+
+                DeliveryUpdate::create([
+                    'delivery_id' => $order->delivery->id,
+                    'order_id' => $order->id,
+                    'customer_id' => $order->customer_id,
+                    'event_type' => DeliveryUpdate::EVENT_CANCELLED,
+                    'status' => 'Failed',
+                    'title' => 'Order Cancelled',
+                    'message' => 'Your order was cancelled' . ($reason ? ": {$reason}" : '.'),
+                    'eta_start' => $order->delivery->eta_start,
+                    'eta_end' => $order->delivery->eta_end,
+                    'is_delayed' => false,
+                    'notes' => $reason,
+                    'updated_by_user_id' => Auth::id(),
+                    'updated_by_name' => Auth::user()?->name ?? 'System',
+                ]);
             }
 
             $this->activityLogService->log(

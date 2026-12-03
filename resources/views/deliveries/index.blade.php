@@ -144,11 +144,49 @@
                                             "{{ $del->notes }}"
                                         </p>
                                     @endif
+
+                                    <!-- Estimated Delivery Time & Latest Update -->
+                                    <div class="mt-2.5 p-2.5 rounded-xl border {{ $del->is_delayed ? 'bg-amber-50/80 border-amber-200' : 'bg-blue-50/50 border-blue-100' }} text-xs space-y-1">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <svg class="w-3.5 h-3.5 {{ $del->is_delayed ? 'text-amber-600' : 'text-blue-600' }} shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                            @if ($del->is_delayed)
+                                                <x-status-badge status="Delayed" />
+                                            @endif
+                                            @if ($del->formatted_eta)
+                                                <span class="font-bold {{ $del->is_delayed ? 'text-amber-900' : 'text-blue-900' }}">
+                                                    Est. Arrival: {{ $del->formatted_eta }}
+                                                </span>
+                                                <span class="text-[10px] text-slate-500">
+                                                    (Estimate only • Updated {{ $del->eta_updated_at?->format('M d, g:i A') ?? 'just now' }})
+                                                </span>
+                                            @else
+                                                <span class="font-medium text-slate-500">ETA: Not set (optional)</span>
+                                            @endif
+                                        </div>
+                                        @if ($del->eta_notes)
+                                            <p class="text-[11px] {{ $del->is_delayed ? 'text-amber-800' : 'text-slate-600' }} pl-5">
+                                                Note: {{ $del->eta_notes }}
+                                            </p>
+                                        @endif
+                                    </div>
                                 </div>
                             </div>
 
                             <!-- Action Controls -->
-                            <div class="flex items-center gap-2.5 shrink-0 self-end sm:self-center" x-data>
+                            <div class="flex items-center gap-2.5 flex-wrap shrink-0 self-end sm:self-center" x-data>
+                                <button
+                                    type="button"
+                                    @click="$dispatch('open-modal', 'eta-modal-{{ $del->id }}')"
+                                    class="min-h-[42px] px-3.5 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <span>{{ $del->formatted_eta ? 'Update ETA' : 'Set ETA' }}</span>
+                                </button>
+
                                 @if ($del->status === 'Assigned')
                                     <form method="POST" action="{{ route('deliveries.start', $del) }}">
                                         @csrf
@@ -185,6 +223,122 @@
                                 </button>
                             </div>
                         </div>
+
+                        <!-- ETA Management Modal -->
+                        <x-modal name="eta-modal-{{ $del->id }}" title="Estimated Delivery Time - Order #{{ $del->order_id }}" maxWidth="max-w-lg">
+                            <form
+                                method="POST"
+                                action="{{ route('deliveries.eta.update', $del) }}"
+                                x-data="{
+                                    etaStart: '{{ $del->eta_start ? $del->eta_start->format('Y-m-d\TH:i') : '' }}',
+                                    etaEnd: '{{ $del->eta_end ? $del->eta_end->format('Y-m-d\TH:i') : '' }}',
+                                    clearEta: false,
+                                    formatLocalInput(date) {
+                                        const pad = n => String(n).padStart(2, '0');
+                                        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+                                    },
+                                    applyOffset(startMinutes, endMinutes = null) {
+                                        const now = new Date();
+                                        const start = new Date(now.getTime() + startMinutes * 60000);
+                                        this.etaStart = this.formatLocalInput(start);
+                                        if (endMinutes !== null) {
+                                            const end = new Date(now.getTime() + endMinutes * 60000);
+                                            this.etaEnd = this.formatLocalInput(end);
+                                        } else {
+                                            this.etaEnd = '';
+                                        }
+                                        this.clearEta = false;
+                                    }
+                                }"
+                                class="space-y-4"
+                            >
+                                @csrf
+
+                                <div class="bg-blue-50/75 p-3 rounded-xl border border-blue-100 text-xs space-y-1">
+                                    <p class="font-bold text-blue-900">{{ $del->customer_name }} • {{ $del->breakdown }}</p>
+                                    <p class="text-blue-800 text-[11px]">Estimates are shared with the customer as non-guaranteed arrival guidance.</p>
+                                </div>
+
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Quick Presets</label>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" @click="applyOffset(30)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-xs font-semibold transition cursor-pointer">+30 mins</button>
+                                        <button type="button" @click="applyOffset(60)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-xs font-semibold transition cursor-pointer">+1 hr</button>
+                                        <button type="button" @click="applyOffset(60, 120)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-xs font-semibold transition cursor-pointer">1–2 hr window</button>
+                                        <button type="button" @click="etaStart = ''; etaEnd = ''; clearEta = true" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition cursor-pointer">Clear ETA</button>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Estimated Arrival (Start)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_start"
+                                            x-model="etaStart"
+                                            @change="if (etaStart) clearEta = false"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Window End (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_end"
+                                            x-model="etaEnd"
+                                            @change="if (etaEnd) clearEta = false"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-4">
+                                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-amber-800 cursor-pointer">
+                                        <input type="hidden" name="is_delayed" value="0">
+                                        <input
+                                            type="checkbox"
+                                            name="is_delayed"
+                                            value="1"
+                                            {{ $del->is_delayed ? 'checked' : '' }}
+                                            class="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                                        >
+                                        <span>Mark delivery as Delayed</span>
+                                    </label>
+
+                                    @if ($del->formatted_eta)
+                                        <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
+                                            <input type="hidden" name="clear_eta" value="0">
+                                            <input
+                                                type="checkbox"
+                                                name="clear_eta"
+                                                value="1"
+                                                x-model="clearEta"
+                                                class="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                                            >
+                                            <span>Clear ETA (Unavailable)</span>
+                                        </label>
+                                    @else
+                                        <input type="hidden" name="clear_eta" :value="clearEta ? 1 : 0">
+                                    @endif
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Customer-Visible Delivery Notes (Optional)</label>
+                                    <textarea
+                                        name="eta_notes"
+                                        rows="2"
+                                        maxlength="500"
+                                        placeholder="e.g., Traffic along main road, rider arriving soon..."
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                    >{{ old('eta_notes', $del->eta_notes) }}</textarea>
+                                </div>
+
+                                <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                                    <button type="button" @click="$dispatch('close-modal', 'eta-modal-{{ $del->id }}')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
+                                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20">Save ETA Update</button>
+                                </div>
+                            </form>
+                        </x-modal>
 
                         <!-- Proof of Delivery Modal -->
                         <x-modal name="proof-modal-{{ $del->id }}" title="Proof of Delivery - Order #{{ $del->order_id }}" maxWidth="max-w-lg">
@@ -308,6 +462,36 @@
                                     </div>
                                 </div>
 
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Estimated Arrival (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_start"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">ETA Window End (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_end"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Delivery Notes for Customer (Optional)</label>
+                                    <input
+                                        type="text"
+                                        name="eta_notes"
+                                        maxlength="500"
+                                        placeholder="Optional reschedule update for customer..."
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                    >
+                                </div>
+
                                 <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
                                     <button type="button" @click="$dispatch('close-modal', 'proof-modal-{{ $del->id }}')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
                                     <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-500/20">Complete & Synchronize</button>
@@ -340,6 +524,36 @@
                                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800"
                                     ></textarea>
                                 </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Estimated Arrival (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_start"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">ETA Window End (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_end"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Delivery Notes for Customer (Optional)</label>
+                                    <input
+                                        type="text"
+                                        name="eta_notes"
+                                        maxlength="500"
+                                        placeholder="Optional reschedule update for customer..."
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                    >
+                                </div>
+
                                 <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
                                     <button type="button" @click="$dispatch('close-modal', 'fail-modal-{{ $del->id }}')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
                                     <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Submit Failure Report</button>
@@ -536,6 +750,36 @@
                                     </div>
                                 </div>
 
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Estimated Arrival (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_start"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">ETA Window End (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_end"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Delivery Notes for Customer (Optional)</label>
+                                    <input
+                                        type="text"
+                                        name="eta_notes"
+                                        maxlength="500"
+                                        placeholder="Optional reschedule update for customer..."
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                    >
+                                </div>
+
                                 <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
                                     <button type="button" @click="$dispatch('close-modal', 'retry-modal-{{ $del->id }}')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
                                     <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20">Confirm Retry & Dispatch</button>
@@ -562,6 +806,36 @@
                                         placeholder="Customer requested cancellation, unreachable after multiple attempts..."
                                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800"
                                     ></textarea>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Estimated Arrival (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_start"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">ETA Window End (Optional)</label>
+                                        <input
+                                            type="datetime-local"
+                                            name="eta_end"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Delivery Notes for Customer (Optional)</label>
+                                    <input
+                                        type="text"
+                                        name="eta_notes"
+                                        maxlength="500"
+                                        placeholder="Optional reschedule update for customer..."
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                                    >
                                 </div>
 
                                 <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
@@ -660,7 +934,10 @@
                                     @endif
                                 </td>
                                 <td class="py-3.5 px-4 text-slate-500">
-                                    {{ $del->delivery_date ? $del->delivery_date->format('M d, Y') : $del->created_at->format('M d, Y') }}
+                                    <div>{{ $del->delivery_date ? $del->delivery_date->format('M d, Y') : $del->created_at->format('M d, Y') }}</div>
+                                    @if ($del->formatted_eta)
+                                        <div class="text-[10px] text-blue-600 font-semibold mt-0.5">ETA: {{ $del->formatted_eta }}</div>
+                                    @endif
                                 </td>
                                 <td class="py-3.5 px-4 sm:px-6">
                                     <div class="flex items-center gap-2 flex-wrap" x-data>

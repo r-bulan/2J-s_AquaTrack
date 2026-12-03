@@ -24,7 +24,7 @@ class OrderController extends Controller
         $status = $request->query('status', 'All');
         $search = $request->query('search');
 
-        $query = Order::with(['customer', 'rider', 'delivery', 'recurringOrder'])->orderBy('order_date', 'desc')->orderBy('id', 'desc');
+        $query = Order::with(['customer', 'rider', 'delivery.latestUpdate', 'recurringOrder'])->orderBy('order_date', 'desc')->orderBy('id', 'desc');
 
         if ($status && $status !== 'All') {
             $query->where('status', $status);
@@ -68,12 +68,28 @@ class OrderController extends Controller
         $validated = $request->validate([
             'rider_id' => 'required|exists:riders,id',
             'route_order' => 'nullable|integer|min:1|max:999',
+            'eta_start' => 'nullable|date',
+            'eta_end' => 'nullable|date|after_or_equal:eta_start',
+            'eta_notes' => 'nullable|string|max:500',
         ]);
+
+        if (!empty($validated['eta_end']) && empty($validated['eta_start'])) {
+            return back()->withErrors(['eta_end' => 'An estimated start time is required when specifying an end time.']);
+        }
 
         $rider = Rider::findOrFail($validated['rider_id']);
         $routeOrder = (int) ($validated['route_order'] ?? 99);
 
-        $this->deliveryService->assignRiderToOrder($order, $rider, $routeOrder);
+        $etaData = null;
+        if (!empty($validated['eta_start']) || !empty($validated['eta_notes'])) {
+            $etaData = [
+                'eta_start' => $validated['eta_start'] ?? null,
+                'eta_end' => $validated['eta_end'] ?? null,
+                'eta_notes' => $validated['eta_notes'] ?? null,
+            ];
+        }
+
+        $this->deliveryService->assignRiderToOrder($order, $rider, $routeOrder, $etaData);
 
         return back()->with('success', "Rider {$rider->name} assigned to Order #{$order->id}!");
     }

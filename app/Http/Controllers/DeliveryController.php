@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProofOfDeliveryRequest;
+use App\Http\Requests\UpdateDeliveryEtaRequest;
 use App\Models\Delivery;
 use App\Models\Rider;
 use App\Services\DeliveryService;
@@ -25,7 +26,7 @@ class DeliveryController extends Controller
         $tab = $request->query('tab', 'queue'); // queue, failed, delivered, all
         $riderFilter = $request->query('rider_id');
 
-        $query = Delivery::with(['order', 'rider', 'attempts.rider', 'failedByUser', 'resolvedByUser']);
+        $query = Delivery::with(['order', 'rider', 'attempts.rider', 'failedByUser', 'resolvedByUser', 'etaUpdatedBy', 'latestUpdate']);
 
         // Strict role authorization: Rider can only view their own deliveries
         if ($isRider) {
@@ -68,6 +69,19 @@ class DeliveryController extends Controller
         $failedCount = (clone $baseCountQuery)->where('status', 'Failed')->count();
 
         return view('deliveries.index', compact('deliveries', 'tab', 'isRider', 'currentRider', 'riders', 'queueCount', 'failedCount'));
+    }
+
+    public function updateEta(UpdateDeliveryEtaRequest $request, Delivery $delivery)
+    {
+        $this->authorize('updateEta', $delivery);
+
+        try {
+            $this->deliveryService->updateEta($delivery, $request->validated(), Auth::user());
+
+            return back()->with('success', "Estimated delivery details updated for Delivery #{$delivery->id}!");
+        } catch (\DomainException|\InvalidArgumentException $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
     }
 
     public function start(Delivery $delivery)
@@ -131,9 +145,22 @@ class DeliveryController extends Controller
             'delivery_date' => 'required|date',
             'preferred_time' => 'nullable|string|max:100',
             'route_order' => 'nullable|integer|min:1|max:999',
+            'eta_start' => 'nullable|date',
+            'eta_end' => 'nullable|date|after_or_equal:eta_start',
+            'eta_notes' => 'nullable|string|max:500',
         ]);
 
+        if (!empty($validated['eta_end']) && empty($validated['eta_start'])) {
+            return back()->withErrors(['eta_end' => 'An estimated start time is required when specifying an end time.']);
+        }
+
         $rider = Rider::findOrFail($validated['rider_id']);
+
+        $etaData = [
+            'eta_start' => $validated['eta_start'] ?? null,
+            'eta_end' => $validated['eta_end'] ?? null,
+            'eta_notes' => $validated['eta_notes'] ?? null,
+        ];
 
         try {
             $this->deliveryService->retryDelivery(
@@ -142,7 +169,8 @@ class DeliveryController extends Controller
                 $validated['delivery_date'],
                 $validated['preferred_time'] ?? null,
                 isset($validated['route_order']) ? (int) $validated['route_order'] : 99,
-                Auth::user()
+                Auth::user(),
+                $etaData
             );
 
             return back()->with('success', "Delivery #{$delivery->id} retried and assigned to Rider {$rider->name}!");

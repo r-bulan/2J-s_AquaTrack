@@ -78,6 +78,11 @@ class Customer extends Model
         return $this->hasMany(Feedback::class);
     }
 
+    public function deliveryUpdates()
+    {
+        return $this->hasMany(DeliveryUpdate::class)->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+    }
+
     public function isDueForRefill(): bool
     {
         if (!$this->last_order_date || !$this->avg_reorder_days) {

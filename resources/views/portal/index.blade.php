@@ -141,6 +141,165 @@
             </div>
         </div>
 
+        <!-- Active Delivery Tracking & Updates -->
+        @if ($activeTrackedOrders->isNotEmpty() || $recentDeliveryUpdates->isNotEmpty())
+            <div class="mb-8 space-y-6">
+                @if ($activeTrackedOrders->isNotEmpty())
+                    <x-card title="Active Delivery Tracking" subtitle="Live delivery status, estimated arrival times, and latest station updates">
+                        <div class="space-y-4">
+                            @foreach ($activeTrackedOrders as $trackedOrder)
+                                @php
+                                    $trackedDelivery = $trackedOrder->delivery;
+                                    $latestUpdate = $trackedDelivery?->latestUpdate;
+                                    $stepIndex = match ($trackedOrder->status) {
+                                        'Delivered' => 3,
+                                        'Out for Delivery' => 2,
+                                        'Confirmed' => 1,
+                                        default => 0,
+                                    };
+                                @endphp
+                                <div class="p-4 rounded-2xl border {{ $trackedDelivery?->is_delayed ? 'border-amber-200 bg-amber-50/40' : ($trackedOrder->status === 'Delivery Failed' ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-slate-50/50') }} space-y-3">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="text-sm font-extrabold text-slate-900">Order #{{ $trackedOrder->id }}</span>
+                                            <span class="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">{{ $trackedOrder->breakdown }}</span>
+                                            <x-status-badge :status="$trackedOrder->status" />
+                                            @if ($trackedDelivery?->is_delayed)
+                                                <x-status-badge status="Delayed" />
+                                            @endif
+                                        </div>
+                                        <div class="text-[11px] text-slate-500">
+                                            Rider: <strong class="text-slate-700">{{ $trackedOrder->rider_name ?: 'Awaiting dispatch' }}</strong>
+                                        </div>
+                                    </div>
+
+                                    @if ($trackedOrder->status !== 'Delivery Failed')
+                                        <div class="grid grid-cols-3 gap-2 text-[11px] font-semibold">
+                                            <div class="p-2 rounded-xl border {{ $stepIndex >= 1 ? 'bg-blue-50 border-blue-200 text-blue-800' : 'bg-white border-slate-200 text-slate-400' }} text-center">
+                                                1. Confirmed
+                                            </div>
+                                            <div class="p-2 rounded-xl border {{ $stepIndex >= 2 ? 'bg-indigo-50 border-indigo-200 text-indigo-800' : 'bg-white border-slate-200 text-slate-400' }} text-center">
+                                                2. Out for Delivery
+                                            </div>
+                                            <div class="p-2 rounded-xl border {{ $stepIndex >= 3 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-white border-slate-200 text-slate-400' }} text-center">
+                                                3. Delivered
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    <!-- ETA Box -->
+                                    <div class="p-3 rounded-xl bg-white border border-slate-200/80 text-xs space-y-1.5">
+                                        @if ($trackedOrder->status === 'Delivery Failed')
+                                            <p class="font-bold text-rose-800">
+                                                {{ $trackedDelivery?->customer_status_message ?? 'This delivery attempt was unsuccessful. Our station team will contact or reschedule your delivery.' }}
+                                            </p>
+                                        @elseif ($trackedDelivery?->formatted_eta)
+                                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                                <span class="font-extrabold {{ $trackedDelivery->is_delayed ? 'text-amber-800' : 'text-blue-800' }}">
+                                                    Estimated Arrival: {{ $trackedDelivery->formatted_eta }}
+                                                </span>
+                                                @if ($trackedDelivery->eta_updated_at)
+                                                    <span class="text-[10px] text-slate-400">
+                                                        Updated {{ $trackedDelivery->eta_updated_at->format('M d, Y g:i A') }}
+                                                    </span>
+                                                @endif
+                                            </div>
+                                            @if ($trackedDelivery->is_delayed)
+                                                <p class="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200">
+                                                    {{ $trackedDelivery->customer_status_message }}
+                                                </p>
+                                            @endif
+                                            @if ($trackedDelivery->eta_notes)
+                                                <p class="text-[11px] text-slate-600">
+                                                    <strong>Delivery Note:</strong> {{ $trackedDelivery->eta_notes }}
+                                                </p>
+                                            @endif
+                                            <p class="text-[10px] text-slate-400">
+                                                Estimated arrival time only — actual arrival may vary depending on traffic and route conditions (not guaranteed).
+                                            </p>
+                                        @else
+                                            <p class="text-slate-500 font-medium">
+                                                @if ($trackedOrder->status === 'Pending')
+                                                    Awaiting rider assignment. Estimated arrival time will appear once scheduled.
+                                                @else
+                                                    Estimated arrival time is not yet available.
+                                                @endif
+                                            </p>
+                                            @if ($trackedDelivery?->is_delayed)
+                                                <p class="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200">
+                                                    {{ $trackedDelivery->customer_status_message }}
+                                                </p>
+                                            @endif
+                                            @if ($trackedDelivery?->eta_notes)
+                                                <p class="text-[11px] text-slate-600">
+                                                    <strong>Delivery Note:</strong> {{ $trackedDelivery->eta_notes }}
+                                                </p>
+                                            @endif
+                                        @endif
+
+                                        @if ($latestUpdate)
+                                            <div class="pt-2 mt-1 border-t border-slate-100 flex items-start justify-between gap-2 text-[11px]">
+                                                <div>
+                                                    <span class="font-bold text-slate-700">Latest Update ({{ $latestUpdate->title }}):</span>
+                                                    <span class="text-slate-600">{{ $latestUpdate->message }}</span>
+                                                </div>
+                                                <span class="text-[10px] text-slate-400 whitespace-nowrap">{{ $latestUpdate->created_at->format('M d, g:i A') }}</span>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </x-card>
+                @endif
+
+                @if ($recentDeliveryUpdates->isNotEmpty())
+                    <x-card title="Recent Delivery Updates" subtitle="Status and estimated arrival notifications for your orders">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs text-slate-500">
+                                @if ($unreadDeliveryUpdatesCount > 0)
+                                    <strong class="text-blue-700">{{ $unreadDeliveryUpdatesCount }} unread</strong> delivery {{ Str::plural('update', $unreadDeliveryUpdatesCount) }}
+                                @else
+                                    All delivery updates caught up
+                                @endif
+                            </span>
+                            @if ($unreadDeliveryUpdatesCount > 0)
+                                <form method="POST" action="{{ route('portal.delivery-updates.mark-read') }}">
+                                    @csrf
+                                    <button type="submit" class="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition cursor-pointer">
+                                        Mark All Read
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+
+                        <div class="space-y-2">
+                            @foreach ($recentDeliveryUpdates as $upd)
+                                <div class="p-3 rounded-xl border {{ $upd->read_at ? 'border-slate-100 bg-slate-50/50' : 'border-blue-200 bg-blue-50/40' }} text-xs flex items-start justify-between gap-3">
+                                    <div class="space-y-0.5">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            @if (!$upd->read_at)
+                                                <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+                                            @endif
+                                            <span class="font-bold text-slate-900">Order #{{ $upd->order_id }} — {{ $upd->title }}</span>
+                                            @if ($upd->is_delayed)
+                                                <x-status-badge status="Delayed" />
+                                            @endif
+                                        </div>
+                                        <p class="text-slate-600">{{ $upd->message }}</p>
+                                        @if ($upd->notes)
+                                            <p class="text-[11px] text-slate-500 italic">Note: {{ $upd->notes }}</p>
+                                        @endif
+                                    </div>
+                                    <span class="text-[10px] text-slate-400 whitespace-nowrap">{{ $upd->created_at->format('M d, g:i A') }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </x-card>
+                @endif
+            </div>
+        @endif
+
         <!-- Predictive Refill Reminder Card -->
         <div class="mb-8 p-5 rounded-2xl {{ $refillForecast['is_due'] ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-blue-50 border-blue-200 text-blue-900' }} border shadow-xs flex items-start gap-4">
             <div class="w-10 h-10 rounded-xl {{ $refillForecast['is_due'] ? 'bg-amber-100 text-amber-600' : 'bg-blue-100 text-blue-600' }} flex items-center justify-center shrink-0">
@@ -788,11 +947,16 @@
                                 <th class="py-3.5 px-4">Payment</th>
                                 <th class="py-3.5 px-4">Status</th>
                                 <th class="py-3.5 px-4">Assigned Rider</th>
+                                <th class="py-3.5 px-4">Estimated Arrival &amp; Updates</th>
                                 <th class="py-3.5 px-4 sm:px-6">Order Date</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-xs">
                             @foreach ($orders as $order)
+                                @php
+                                    $del = $order->delivery;
+                                    $latestUpd = $del?->latestUpdate;
+                                @endphp
                                 <tr class="hover:bg-slate-50/50">
                                     <td class="py-3.5 px-4 sm:px-6 font-bold text-slate-800">
                                         #{{ $order->id }}
@@ -820,10 +984,92 @@
                                         </span>
                                     </td>
                                     <td class="py-3.5 px-4">
-                                        <x-status-badge :status="$order->status" />
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <x-status-badge :status="$order->status" />
+                                            @if ($del?->is_delayed && in_array($order->status, ['Confirmed', 'Out for Delivery'], true))
+                                                <x-status-badge status="Delayed" />
+                                            @endif
+                                        </div>
                                     </td>
                                     <td class="py-3.5 px-4 text-slate-600">
                                         {{ $order->rider_name ?: 'Waiting Dispatch' }}
+                                    </td>
+                                    <td class="py-3.5 px-4 max-w-xs" x-data>
+                                        @if ($order->status === 'Delivered')
+                                            <div class="font-semibold text-emerald-700">
+                                                Completed {{ $del?->delivery_date ? 'on ' . $del->delivery_date->format('M d, Y') : '' }}
+                                            </div>
+                                            <div class="text-[11px] text-slate-500">Your water delivery has been completed.</div>
+                                        @elseif ($order->status === 'Delivery Failed')
+                                            <div class="font-semibold text-rose-700">
+                                                Unsuccessful{{ $del?->failure_reason ? ': ' . $del->failure_reason : '' }}
+                                            </div>
+                                            <div class="text-[11px] text-slate-500">Our station will review and reschedule delivery.</div>
+                                        @elseif ($order->status === 'Cancelled')
+                                            <div class="font-semibold text-rose-700">Order Cancelled</div>
+                                        @elseif ($del?->formatted_eta)
+                                            <div class="font-bold {{ $del->is_delayed ? 'text-amber-800' : 'text-blue-700' }}">
+                                                {{ $del->formatted_eta }}
+                                            </div>
+                                            <div class="text-[10px] text-slate-400">Estimate only (not guaranteed)</div>
+                                            @if ($del->eta_notes)
+                                                <div class="text-[11px] text-slate-600 mt-0.5">{{ $del->eta_notes }}</div>
+                                            @endif
+                                            @if ($del->eta_updated_at)
+                                                <div class="text-[10px] text-slate-400">Updated {{ $del->eta_updated_at->format('M d, g:i A') }}</div>
+                                            @endif
+                                        @else
+                                            <div class="text-slate-400">ETA unavailable / pending</div>
+                                            @if ($del?->eta_notes)
+                                                <div class="text-[11px] text-slate-600 mt-0.5">{{ $del->eta_notes }}</div>
+                                            @endif
+                                        @endif
+
+                                        @if ($latestUpd)
+                                            <div class="text-[11px] text-slate-600 mt-1">
+                                                <span class="font-semibold">{{ $latestUpd->title }}:</span> {{ $latestUpd->message }}
+                                            </div>
+                                        @endif
+
+                                        @if ($del && $del->updates->isNotEmpty())
+                                            <button
+                                                type="button"
+                                                @click="$dispatch('open-modal', 'order-tracking-modal-{{ $order->id }}')"
+                                                class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition cursor-pointer"
+                                            >
+                                                Updates ({{ $del->updates->count() }})
+                                            </button>
+
+                                            <x-modal name="order-tracking-modal-{{ $order->id }}" title="Delivery Updates - Order #{{ $order->id }}" maxWidth="max-w-lg">
+                                                <div class="space-y-3">
+                                                    <div class="p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-xs">
+                                                        <p class="font-bold text-blue-900">Current Status: {{ $order->status }}</p>
+                                                        @if ($del->formatted_eta && in_array($order->status, ['Confirmed', 'Out for Delivery'], true))
+                                                            <p class="text-blue-800 mt-0.5">Estimated Arrival: <strong>{{ $del->formatted_eta }}</strong> (estimate only, not guaranteed)</p>
+                                                        @endif
+                                                    </div>
+
+                                                    <div class="space-y-2 max-h-80 overflow-y-auto">
+                                                        @foreach ($del->updates as $upd)
+                                                            <div class="p-3 rounded-xl border {{ $upd->is_delayed ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200 bg-slate-50/60' }} text-xs space-y-1">
+                                                                <div class="flex items-center justify-between gap-2">
+                                                                    <span class="font-bold text-slate-900">{{ $upd->title }}</span>
+                                                                    <span class="text-[10px] text-slate-400">{{ $upd->created_at->format('M d, Y g:i A') }}</span>
+                                                                </div>
+                                                                <p class="text-slate-700">{{ $upd->message }}</p>
+                                                                @if ($upd->notes)
+                                                                    <p class="text-[11px] text-slate-500 italic">Note: {{ $upd->notes }}</p>
+                                                                @endif
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+
+                                                    <div class="pt-3 border-t border-slate-100 flex justify-end">
+                                                        <button type="button" @click="$dispatch('close-modal', 'order-tracking-modal-{{ $order->id }}')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Close</button>
+                                                    </div>
+                                                </div>
+                                            </x-modal>
+                                        @endif
                                     </td>
                                     <td class="py-3.5 px-4 sm:px-6 text-slate-500 whitespace-nowrap">
                                         {{ $order->order_date->format('M d, Y') }}

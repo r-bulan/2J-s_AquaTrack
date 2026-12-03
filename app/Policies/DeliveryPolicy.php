@@ -53,4 +53,13 @@ class DeliveryPolicy
     {
         return $user->isAdmin() && $delivery->status === 'Failed';
     }
+
+    public function updateEta(User $user, Delivery $delivery): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return $user->isRider() && $delivery->rider_id === $user->rider?->id;
+    }
 }

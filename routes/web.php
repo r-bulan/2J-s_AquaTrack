@@ -124,6 +124,7 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
 Route::middleware(['auth', 'role:admin,rider'])->group(function () {
     Route::get('/deliveries', [DeliveryController::class, 'index'])->name('deliveries.index');
     Route::post('/deliveries/{delivery}/start', [DeliveryController::class, 'start'])->name('deliveries.start');
+    Route::post('/deliveries/{delivery}/eta', [DeliveryController::class, 'updateEta'])->name('deliveries.eta.update');
     Route::post('/deliveries/{delivery}/complete', [DeliveryController::class, 'complete'])->name('deliveries.complete');
     Route::post('/deliveries/{delivery}/fail', [DeliveryController::class, 'fail'])->name('deliveries.fail');
 });
@@ -140,6 +141,7 @@ Route::middleware(['auth', 'role:customer'])->prefix('portal')->group(function (
     Route::post('/credit-payments', [PortalController::class, 'submitCreditPayment'])->name('portal.credit-payments.store');
     Route::get('/credit-payments/{submission}/proof', [PortalController::class, 'showCreditPaymentProof'])->name('portal.credit-payments.proof');
     Route::get('/payment-qr-codes/{paymentQrCode}/image', [PortalController::class, 'showPaymentQrImage'])->name('portal.payment-qr-codes.image');
+    Route::post('/delivery-updates/mark-read', [PortalController::class, 'markDeliveryUpdatesRead'])->name('portal.delivery-updates.mark-read');
 });
 
 // Fallback 404

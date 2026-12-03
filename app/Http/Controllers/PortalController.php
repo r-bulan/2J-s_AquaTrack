@@ -7,6 +7,7 @@ use App\Http\Requests\StoreCreditPaymentSubmissionRequest;
 use App\Http\Requests\StoreFeedbackRequest;
 use App\Http\Requests\StoreRecurringOrderRequest;
 use App\Models\CreditPaymentSubmission;
+use App\Models\DeliveryUpdate;
 use App\Models\Feedback;
 use App\Models\Order;
 use App\Models\PaymentQrCode;
@@ -63,10 +64,30 @@ class PortalController extends Controller
 
         // Customer's Orders
         $orders = Order::where('customer_id', $customer->id)
-            ->with(['rider', 'delivery'])
+            ->with(['rider', 'delivery.updates', 'delivery.etaUpdatedBy', 'delivery.latestUpdate'])
             ->orderBy('order_date', 'desc')
             ->orderBy('id', 'desc')
             ->paginate(10, ['*'], 'orders_page');
+
+        // Active / Tracked Orders & Delivery Updates
+        $activeTrackedOrders = Order::where('customer_id', $customer->id)
+            ->whereIn('status', ['Pending', 'Confirmed', 'Out for Delivery', 'Delivery Failed'])
+            ->with(['rider', 'delivery.updates', 'delivery.latestUpdate'])
+            ->orderBy('order_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->take(5)
+            ->get();
+
+        $recentDeliveryUpdates = DeliveryUpdate::where('customer_id', $customer->id)
+            ->with('order')
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->take(8)
+            ->get();
+
+        $unreadDeliveryUpdatesCount = DeliveryUpdate::where('customer_id', $customer->id)
+            ->whereNull('read_at')
+            ->count();
 
         // Customer's Recurring Orders
         $recurringOrders = RecurringOrder::where('customer_id', $customer->id)
@@ -87,6 +108,9 @@ class PortalController extends Controller
             'refillForecast',
             'prices',
             'orders',
+            'activeTrackedOrders',
+            'recentDeliveryUpdates',
+            'unreadDeliveryUpdatesCount',
             'recurringOrders',
             'feedbackList',
             'enabledPaymentQrCodes'
@@ -219,5 +243,18 @@ class PortalController extends Controller
             'Content-Type' => $mime,
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    public function markDeliveryUpdatesRead(Request $request)
+    {
+        $customer = $request->user()?->customer;
+
+        if ($customer) {
+            DeliveryUpdate::where('customer_id', $customer->id)
+                ->whereNull('read_at')
+                ->update(['read_at' => now()]);
+        }
+
+        return back()->with('success', 'All delivery updates marked as read.');
     }
 }
