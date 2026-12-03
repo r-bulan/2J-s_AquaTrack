@@ -83,4 +83,9 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->hasMany(CreditPayment::class, 'recorded_by');
     }
+
+    public function payrolls()
+    {
+        return $this->hasMany(Payroll::class)->orderBy('period_end', 'desc')->orderBy('id', 'desc');
+    }
 }

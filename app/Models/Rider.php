@@ -42,4 +42,9 @@ class Rider extends Model
     {
         return $this->hasMany(Delivery::class)->orderBy('route_order', 'asc');
     }
+
+    public function payrolls()
+    {
+        return $this->hasMany(Payroll::class)->orderBy('period_end', 'desc')->orderBy('id', 'desc');
+    }
 }

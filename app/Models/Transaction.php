@@ -37,4 +37,9 @@ class Transaction extends Model
     {
         return $this->hasOne(CreditPayment::class);
     }
+
+    public function payroll()
+    {
+        return $this->hasOne(Payroll::class);
+    }
 }

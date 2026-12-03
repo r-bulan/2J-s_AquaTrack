@@ -80,7 +80,7 @@ class FinanceController extends Controller
             ->toArray();
 
         // Transactions Table
-        $query = Transaction::with('creditPayment')->orderBy('date', 'desc')->orderBy('id', 'desc');
+        $query = Transaction::with(['creditPayment', 'payroll'])->orderBy('date', 'desc')->orderBy('id', 'desc');
 
         if ($typeFilter && in_array($typeFilter, ['income', 'expense'])) {
             $query->where('type', $typeFilter);

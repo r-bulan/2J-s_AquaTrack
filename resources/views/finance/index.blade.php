@@ -363,7 +363,8 @@
                 <select name="category" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800">
                     <option value="Electricity">Electricity (Power Bill)</option>
                     <option value="Water Bill">Water Bill (Water Utility)</option>
-                    <option value="Rider Wages">Rider Wages & Payroll</option>
+                    <option value="Payroll">Payroll (Salaries &amp; Wages)</option>
+                    <option value="Rider Wages">Rider Wages &amp; Payroll</option>
                     <option value="Supplies">Station Supplies (Caps, Seals, Jugs)</option>
                     <option value="Maintenance">Maintenance & Repairs</option>
                     <option value="Water Sales">Water Sales (Manual)</option>

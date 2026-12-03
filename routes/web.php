@@ -14,6 +14,7 @@ use App\Http\Controllers\JugInventoryController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentQrCodeController;
+use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -92,6 +93,14 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
 
     Route::get('/finance', [FinanceController::class, 'index'])->name('finance.index');
     Route::post('/finance', [FinanceController::class, 'store'])->name('finance.store');
+
+    Route::get('/payrolls', [PayrollController::class, 'index'])->name('payrolls.index');
+    Route::post('/payrolls', [PayrollController::class, 'store'])->name('payrolls.store');
+    Route::get('/payrolls/{payroll}', [PayrollController::class, 'show'])->name('payrolls.show');
+    Route::put('/payrolls/{payroll}', [PayrollController::class, 'update'])->name('payrolls.update');
+    Route::post('/payrolls/{payroll}/pay', [PayrollController::class, 'markPaid'])->name('payrolls.pay');
+    Route::post('/payrolls/{payroll}/reopen', [PayrollController::class, 'reopen'])->name('payrolls.reopen');
+    Route::get('/payrolls/{payroll}/pdf', [PayrollController::class, 'exportPdf'])->name('payrolls.pdf');
 
     Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance.index');
     Route::post('/maintenance', [MaintenanceController::class, 'store'])->name('maintenance.store');
