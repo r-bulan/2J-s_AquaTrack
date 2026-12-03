@@ -179,17 +179,31 @@
             <!-- Credit / Utang -->
             <x-card title="Outstanding Credit (Utang)" subtitle="Current water delivery balance">
                 @php
-                    $owed = $customer->creditLedger?->amount_owed ?? 0;
+                    $owed = (float) ($customer->creditLedger?->amount_owed ?? 0);
                 @endphp
                 <div class="text-3xl font-extrabold {{ $owed > 0 ? 'text-rose-600' : 'text-emerald-600' }}">
                     ₱{{ number_format($owed, 2) }}
                 </div>
-                <div class="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-600 space-y-1">
+                <div class="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-600 space-y-2">
                     <div class="flex justify-between">
                         <span>Account Status:</span>
                         <span class="font-bold {{ $owed > 0 ? 'text-rose-600' : 'text-emerald-600' }}">{{ $customer->creditLedger?->status ?? 'Settled' }}</span>
                     </div>
-                    <p class="text-[11px] text-slate-400 mt-1">Payment can be given directly to the rider upon delivery.</p>
+                    @if ($owed > 0)
+                        <button
+                            type="button"
+                            x-data
+                            x-on:click="$dispatch('open-modal', 'submit-credit-payment-modal')"
+                            class="w-full mt-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                            </svg>
+                            <span>Submit Online Payment</span>
+                        </button>
+                    @else
+                        <p class="text-[11px] text-slate-400">No outstanding balance due.</p>
+                    @endif
                 </div>
             </x-card>
 
@@ -217,6 +231,95 @@
                 </div>
             </x-card>
         </div>
+
+        <!-- Online Credit Payment Submissions (Customer Verification Status & Remarks) -->
+        @if ($customer->creditPaymentSubmissions->isNotEmpty() || ($customer->creditLedger?->amount_owed ?? 0) > 0)
+            <div class="mb-8">
+                <x-card title="Online Credit Payment Submissions" subtitle="Track your submitted online payments awaiting or reviewed by Two J's Water Station">
+                    @if ($errors->has('amount') || $errors->has('payment_method') || $errors->has('reference_number') || $errors->has('proof_of_payment'))
+                        <div class="mb-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1">
+                            <p class="font-bold">Payment Submission Error:</p>
+                            <ul class="list-disc list-inside">
+                                @foreach ($errors->all() as $err)
+                                    <li>{{ $err }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    @if ($customer->creditPaymentSubmissions->isEmpty())
+                        <div class="py-6 text-center text-slate-400 text-xs">
+                            <span>No online payment submissions yet. Click "Submit Online Payment" above to upload proof of GCash, Maya, or Bank Transfer payment.</span>
+                        </div>
+                    @else
+                        <div class="overflow-x-auto -mx-6 -my-2 sm:mx-0">
+                            <table class="w-full text-left text-xs">
+                                <thead>
+                                    <tr class="border-b border-slate-100 text-slate-400 font-bold uppercase tracking-wider">
+                                        <th class="py-3 px-4">Submission #</th>
+                                        <th class="py-3 px-4">Date Submitted</th>
+                                        <th class="py-3 px-4 text-right">Amount</th>
+                                        <th class="py-3 px-4">Method &amp; Ref #</th>
+                                        <th class="py-3 px-4">Proof</th>
+                                        <th class="py-3 px-4">Status</th>
+                                        <th class="py-3 px-4">Verification Remarks</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    @foreach ($customer->creditPaymentSubmissions as $sub)
+                                        <tr class="hover:bg-slate-50/50 transition">
+                                            <td class="py-3 px-4 font-mono font-bold text-slate-800 whitespace-nowrap">
+                                                {{ $sub->submission_number }}
+                                            </td>
+                                            <td class="py-3 px-4 text-slate-600 whitespace-nowrap">
+                                                {{ $sub->created_at->format('M d, Y h:i A') }}
+                                            </td>
+                                            <td class="py-3 px-4 text-right font-extrabold text-slate-900 whitespace-nowrap">
+                                                ₱{{ number_format($sub->amount, 2) }}
+                                            </td>
+                                            <td class="py-3 px-4 whitespace-nowrap">
+                                                <span class="font-semibold text-slate-700">{{ $sub->payment_method }}</span>
+                                                <span class="block text-[10px] font-mono text-slate-500">Ref: {{ $sub->reference_number ?: 'N/A' }}</span>
+                                            </td>
+                                            <td class="py-3 px-4 whitespace-nowrap">
+                                                <a
+                                                    href="{{ route('portal.credit-payments.proof', $sub) }}"
+                                                    target="_blank"
+                                                    rel="noopener"
+                                                    class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition"
+                                                >
+                                                    View Proof
+                                                </a>
+                                            </td>
+                                            <td class="py-3 px-4 whitespace-nowrap">
+                                                <x-status-badge :status="$sub->status" />
+                                            </td>
+                                            <td class="py-3 px-4 text-slate-600 text-[11px] max-w-xs">
+                                                @if ($sub->isPending())
+                                                    <span class="text-amber-700">Awaiting owner verification (balance updates after approval).</span>
+                                                @elseif ($sub->isApproved())
+                                                    <span class="text-emerald-700 font-semibold">
+                                                        Approved — Receipt {{ $sub->creditPayment?->payment_number ?? 'Recorded' }}
+                                                    </span>
+                                                    @if ($sub->owner_notes)
+                                                        <span class="block text-slate-500">{{ $sub->owner_notes }}</span>
+                                                    @endif
+                                                @elseif ($sub->isRejected())
+                                                    <div class="p-2 rounded-lg bg-rose-50 border border-rose-100 text-rose-800">
+                                                        <strong class="block text-[10px] uppercase">Rejection Remarks:</strong>
+                                                        <span>{{ $sub->rejection_remarks }}</span>
+                                                    </div>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </x-card>
+            </div>
+        @endif
 
         <!-- Credit Repayment History (Read-Only) -->
         @if ($customer->creditPayments->isNotEmpty() || ($customer->creditLedger?->amount_owed ?? 0) > 0)
@@ -822,5 +925,191 @@
                 @endif
             </x-card>
         </div>
+    @endif
+
+    <!-- Submit Online Credit Payment Modal -->
+    @if (($customer->creditLedger?->amount_owed ?? 0) > 0)
+        @php
+            $currentOwed = (float) $customer->creditLedger->amount_owed;
+            $qrOptionsJson = $enabledPaymentQrCodes->map(fn ($qr) => [
+                'id' => $qr->id,
+                'provider_name' => $qr->provider_name,
+                'account_name' => $qr->account_name,
+                'account_number' => $qr->account_number,
+                'instructions' => $qr->instructions,
+                'image_url' => route('portal.payment-qr-codes.image', $qr),
+            ])->values();
+        @endphp
+        <x-modal name="submit-credit-payment-modal" title="Submit Online Credit Payment" maxWidth="max-w-lg">
+            <form
+                method="POST"
+                action="{{ route('portal.credit-payments.store') }}"
+                enctype="multipart/form-data"
+                x-data="{
+                    owed: {{ $currentOwed }},
+                    amount: '',
+                    qrOptions: {{ \Illuminate\Support\Js::from($qrOptionsJson) }},
+                    selectedQrId: {{ $qrOptionsJson->isNotEmpty() ? $qrOptionsJson->first()['id'] : 'null' }},
+                    paymentMethod: '{{ $qrOptionsJson->isNotEmpty() ? '' : 'GCash' }}',
+                    referenceNumber: '',
+                    get selectedQr() {
+                        if (!this.qrOptions.length) return null;
+                        return this.qrOptions.find(q => Number(q.id) === Number(this.selectedQrId)) || this.qrOptions[0];
+                    },
+                    get isOverpaying() {
+                        return (parseFloat(this.amount) || 0) > this.owed;
+                    },
+                    get isValid() {
+                        const amt = parseFloat(this.amount) || 0;
+                        return amt > 0 && amt <= this.owed && (this.qrOptions.length > 0 || this.paymentMethod !== '');
+                    }
+                }"
+                class="space-y-4"
+            >
+                @csrf
+
+                <div class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span class="font-semibold">Current Outstanding Balance:</span>
+                        <span class="text-base font-black text-rose-700">₱{{ number_format($currentOwed, 2) }}</span>
+                    </div>
+                    <p class="text-[11px] text-amber-800">
+                        Submitted payments start as <strong>Pending</strong>. Your balance will only be updated once Two J's Water Station verifies your payment proof.
+                    </p>
+                </div>
+
+                @if ($enabledPaymentQrCodes->isNotEmpty())
+                    <!-- Enabled Owner Payment QR Options -->
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Select Station Payment Method *</label>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                <template x-for="qr in qrOptions" :key="qr.id">
+                                    <button
+                                        type="button"
+                                        x-on:click="selectedQrId = qr.id"
+                                        :class="Number(selectedQrId) === Number(qr.id) ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+                                        class="px-3 py-2 rounded-xl border text-xs font-bold transition text-center cursor-pointer"
+                                        x-text="qr.provider_name"
+                                    ></button>
+                                </template>
+                            </div>
+                            <input type="hidden" name="payment_qr_code_id" :value="selectedQr ? selectedQr.id : ''">
+                            <input type="hidden" name="payment_method" :value="selectedQr ? selectedQr.provider_name : ''">
+                        </div>
+
+                        <!-- Selected QR Code & Owner Payment Instructions -->
+                        <template x-if="selectedQr">
+                            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-center gap-4 text-xs">
+                                <img
+                                    :src="selectedQr.image_url"
+                                    :alt="selectedQr.provider_name + ' QR Code'"
+                                    class="w-36 h-36 object-contain rounded-xl bg-white p-1.5 border border-slate-200 shrink-0"
+                                >
+                                <div class="space-y-1.5 text-center sm:text-left flex-1">
+                                    <p class="font-extrabold text-slate-900 text-sm" x-text="selectedQr.provider_name"></p>
+                                    <p x-show="selectedQr.account_name" class="text-slate-700 font-semibold">
+                                        Account: <span x-text="selectedQr.account_name"></span>
+                                    </p>
+                                    <p x-show="selectedQr.account_number" class="font-mono text-slate-600 text-[11px]" x-text="selectedQr.account_number"></p>
+                                    <div x-show="selectedQr.instructions" class="p-2.5 rounded-lg bg-blue-50 border border-blue-100 text-blue-900 text-[11px] leading-relaxed">
+                                        <span x-text="selectedQr.instructions"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                @else
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Online Payment Method *</label>
+                        <select
+                            name="payment_method"
+                            x-model="paymentMethod"
+                            required
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800"
+                        >
+                            <option value="GCash">GCash</option>
+                            <option value="Maya">Maya</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                        </select>
+                    </div>
+                @endif
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">Amount Paid (₱) *</label>
+                            <button
+                                type="button"
+                                x-on:click="amount = owed.toFixed(2)"
+                                class="text-[11px] font-bold text-blue-600 hover:text-blue-800 underline cursor-pointer"
+                            >
+                                Pay Full (₱{{ number_format($currentOwed, 2) }})
+                            </button>
+                        </div>
+                        <input
+                            type="number"
+                            name="amount"
+                            x-model="amount"
+                            step="0.01"
+                            min="0.01"
+                            max="{{ $currentOwed }}"
+                            required
+                            placeholder="0.00"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-900"
+                        >
+                        <p x-show="isOverpaying" x-cloak class="mt-1 text-[11px] font-semibold text-rose-600">
+                            Payment amount cannot exceed your current outstanding balance.
+                        </p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Reference # (If Available)</label>
+                        <input
+                            type="text"
+                            name="reference_number"
+                            x-model="referenceNumber"
+                            maxlength="100"
+                            placeholder="e.g. GCash Ref 901234567"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800"
+                        >
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Proof of Payment (Screenshot / Receipt) *</label>
+                    <input
+                        type="file"
+                        name="proof_of_payment"
+                        accept=".jpg,.jpeg,.png,.webp,.pdf"
+                        required
+                        class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border border-slate-200 rounded-xl p-1"
+                    >
+                    <p class="mt-1 text-[11px] text-slate-400">Accepted: JPG, PNG, WEBP, or PDF (Max 5MB).</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Notes (Optional)</label>
+                    <textarea
+                        name="customer_notes"
+                        rows="2"
+                        maxlength="500"
+                        placeholder="Optional message for the station owner..."
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800"
+                    ></textarea>
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                    <button type="button" @click="$dispatch('close-modal', 'submit-credit-payment-modal')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
+                    <button
+                        type="submit"
+                        :disabled="!isValid"
+                        class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer"
+                    >
+                        Submit for Verification
+                    </button>
+                </div>
+            </form>
+        </x-modal>
     @endif
 </x-layouts.app>

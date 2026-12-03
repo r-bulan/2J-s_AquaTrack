@@ -1,16 +1,27 @@
 <x-layouts.app title="Inventory & Supplies">
     <x-page-header title="Inventory & Supplies" subtitle="Station supplies, consumable stock levels, and threshold alerts">
-        <button
-            type="button"
-            x-data
-            x-on:click="$dispatch('open-modal', 'add-item-modal')"
-            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-500/20 transition cursor-pointer"
-        >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-            </svg>
-            <span>Add Inventory Item</span>
-        </button>
+        <div class="flex items-center gap-2 flex-wrap">
+            <a
+                href="{{ route('jug-inventory.index') }}"
+                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition"
+            >
+                <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                </svg>
+                <span>Owner Jug Inventory</span>
+            </a>
+            <button
+                type="button"
+                x-data
+                x-on:click="$dispatch('open-modal', 'add-item-modal')"
+                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-500/20 transition cursor-pointer"
+            >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Add Inventory Item</span>
+            </button>
+        </div>
     </x-page-header>
 
     <!-- Categories and Search Toolbar -->

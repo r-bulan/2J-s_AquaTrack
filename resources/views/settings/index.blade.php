@@ -123,5 +123,25 @@
                 </div>
             </form>
         </x-card>
+
+        <!-- Online Payment QR Codes Card -->
+        <x-card title="Online Payment QR Codes" subtitle="Manage GCash, Maya, and Bank Transfer QR codes displayed to customers">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                <div class="space-y-1">
+                    <p class="font-bold text-slate-800">
+                        {{ $enabledQrCount ?? 0 }} Enabled / {{ $totalQrCount ?? 0 }} Total Payment QR Option(s)
+                    </p>
+                    <p class="text-slate-500">
+                        Upload QR images, customize account instructions, enable/disable payment channels, or remove outdated QR codes.
+                    </p>
+                </div>
+                <a
+                    href="{{ route('payment-qr-codes.index') }}"
+                    class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition shrink-0"
+                >
+                    <span>Manage QR Codes</span>
+                </a>
+            </div>
+        </x-card>
     </div>
 </x-layouts.app>

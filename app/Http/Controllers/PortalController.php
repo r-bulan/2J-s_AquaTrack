@@ -3,17 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\PlaceOrderRequest;
+use App\Http\Requests\StoreCreditPaymentSubmissionRequest;
 use App\Http\Requests\StoreFeedbackRequest;
 use App\Http\Requests\StoreRecurringOrderRequest;
+use App\Models\CreditPaymentSubmission;
 use App\Models\Feedback;
 use App\Models\Order;
+use App\Models\PaymentQrCode;
 use App\Models\RecurringOrder;
+use App\Services\CreditPaymentSubmissionService;
 use App\Services\OrderService;
+use App\Services\PaymentQrCodeService;
 use App\Services\PricingService;
 use App\Services\RecurringOrderService;
 use App\Services\ReorderForecastService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 class PortalController extends Controller
 {
@@ -21,7 +27,9 @@ class PortalController extends Controller
         protected PricingService $pricingService,
         protected OrderService $orderService,
         protected ReorderForecastService $reorderForecastService,
-        protected RecurringOrderService $recurringOrderService
+        protected RecurringOrderService $recurringOrderService,
+        protected CreditPaymentSubmissionService $creditPaymentSubmissionService,
+        protected PaymentQrCodeService $paymentQrCodeService
     ) {}
 
     public function index(Request $request)
@@ -43,7 +51,7 @@ class PortalController extends Controller
             $customer->loyaltyRecord()->create(['customer_name' => $customer->name]);
         }
 
-        $customer->load(['jugLedger', 'creditLedger', 'loyaltyRecord', 'creditPayments']);
+        $customer->load(['jugLedger', 'creditLedger', 'loyaltyRecord', 'creditPayments', 'creditPaymentSubmissions.creditPayment']);
 
         $tab = $request->query('tab', 'home'); // home, place-order, recurring, orders, feedback
 
@@ -70,6 +78,9 @@ class PortalController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
+        // Enabled Owner Payment QR Options
+        $enabledPaymentQrCodes = PaymentQrCode::enabled()->get();
+
         return view('portal.index', compact(
             'customer',
             'tab',
@@ -77,7 +88,8 @@ class PortalController extends Controller
             'prices',
             'orders',
             'recurringOrders',
-            'feedbackList'
+            'feedbackList',
+            'enabledPaymentQrCodes'
         ));
     }
 
@@ -157,5 +169,55 @@ class PortalController extends Controller
 
         return redirect()->route('portal.index', ['tab' => 'feedback'])
             ->with('success', 'Thank you for your feedback! Our team will review it promptly.');
+    }
+
+    public function submitCreditPayment(StoreCreditPaymentSubmissionRequest $request)
+    {
+        $user = Auth::user();
+        $customer = $user->customer;
+
+        $submission = $this->creditPaymentSubmissionService->submit(
+            $customer,
+            $request->validated(),
+            $request->file('proof_of_payment'),
+            $user
+        );
+
+        return redirect()->route('portal.index', ['tab' => 'home'])
+            ->with(
+                'success',
+                "Payment submission {$submission->submission_number} (₱" . number_format((float) $submission->amount, 2) . ") received! Status is Pending owner verification — your balance will update once approved."
+            );
+    }
+
+    public function showCreditPaymentProof(Request $request, CreditPaymentSubmission $submission)
+    {
+        $customer = $request->user()?->customer;
+        if (!$customer || $submission->customer_id !== $customer->id) {
+            abort(403, 'You are not authorized to view this payment proof.');
+        }
+
+        $path = $this->creditPaymentSubmissionService->resolveSafeProofPath($submission);
+        $mime = Storage::disk('local')->mimeType($path) ?: ($submission->proof_mime_type ?: 'application/octet-stream');
+
+        return response()->file(Storage::disk('local')->path($path), [
+            'Content-Type' => $mime,
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function showPaymentQrImage(PaymentQrCode $paymentQrCode)
+    {
+        if (!$paymentQrCode->is_enabled) {
+            abort(403, 'This payment QR option is currently unavailable.');
+        }
+
+        $path = $this->paymentQrCodeService->resolveSafeImagePath($paymentQrCode);
+        $mime = Storage::disk('local')->mimeType($path) ?: ($paymentQrCode->qr_mime_type ?: 'image/png');
+
+        return response()->file(Storage::disk('local')->path($path), [
+            'Content-Type' => $mime,
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

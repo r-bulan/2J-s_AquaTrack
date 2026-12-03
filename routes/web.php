@@ -3,14 +3,17 @@
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CreditPaymentController;
+use App\Http\Controllers\CreditPaymentSubmissionController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\JugInventoryController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PaymentQrCodeController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -67,10 +70,25 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::post('/customers/{customer}/credit-payments', [CreditPaymentController::class, 'store'])->name('customers.credit-payments.store');
     Route::get('/customers/{customer}/credit-payments', [CreditPaymentController::class, 'customerHistory'])->name('customers.credit-payments.history');
     Route::get('/credit-payments', [CreditPaymentController::class, 'index'])->name('credit-payments.index');
+    Route::get('/credit-payment-submissions', [CreditPaymentSubmissionController::class, 'index'])->name('credit-payment-submissions.index');
+    Route::post('/credit-payment-submissions/{submission}/approve', [CreditPaymentSubmissionController::class, 'approve'])->name('credit-payment-submissions.approve');
+    Route::post('/credit-payment-submissions/{submission}/reject', [CreditPaymentSubmissionController::class, 'reject'])->name('credit-payment-submissions.reject');
+    Route::get('/credit-payment-submissions/{submission}/proof', [CreditPaymentSubmissionController::class, 'showProof'])->name('credit-payment-submissions.proof');
+
+    Route::get('/payment-qr-codes', [PaymentQrCodeController::class, 'index'])->name('payment-qr-codes.index');
+    Route::post('/payment-qr-codes', [PaymentQrCodeController::class, 'store'])->name('payment-qr-codes.store');
+    Route::put('/payment-qr-codes/{paymentQrCode}', [PaymentQrCodeController::class, 'update'])->name('payment-qr-codes.update');
+    Route::post('/payment-qr-codes/{paymentQrCode}/toggle', [PaymentQrCodeController::class, 'toggle'])->name('payment-qr-codes.toggle');
+    Route::delete('/payment-qr-codes/{paymentQrCode}', [PaymentQrCodeController::class, 'destroy'])->name('payment-qr-codes.destroy');
+    Route::get('/payment-qr-codes/{paymentQrCode}/image', [PaymentQrCodeController::class, 'showImage'])->name('payment-qr-codes.image');
 
     Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
     Route::post('/inventory', [InventoryController::class, 'store'])->name('inventory.store');
     Route::post('/inventory/{item}/restock', [InventoryController::class, 'restock'])->name('inventory.restock');
+
+    Route::get('/jug-inventory', [JugInventoryController::class, 'index'])->name('jug-inventory.index');
+    Route::post('/jug-inventory/adjust', [JugInventoryController::class, 'adjust'])->name('jug-inventory.adjust');
+    Route::post('/jug-inventory/reconcile', [JugInventoryController::class, 'reconcile'])->name('jug-inventory.reconcile');
 
     Route::get('/finance', [FinanceController::class, 'index'])->name('finance.index');
     Route::post('/finance', [FinanceController::class, 'store'])->name('finance.store');
@@ -119,6 +137,9 @@ Route::middleware(['auth', 'role:customer'])->prefix('portal')->group(function (
     Route::post('/recurring/{recurringOrder}/resume', [PortalController::class, 'resumeRecurringOrder'])->name('portal.recurring.resume');
     Route::post('/recurring/{recurringOrder}/cancel', [PortalController::class, 'cancelRecurringOrder'])->name('portal.recurring.cancel');
     Route::post('/feedback', [PortalController::class, 'submitFeedback'])->name('portal.feedback.store');
+    Route::post('/credit-payments', [PortalController::class, 'submitCreditPayment'])->name('portal.credit-payments.store');
+    Route::get('/credit-payments/{submission}/proof', [PortalController::class, 'showCreditPaymentProof'])->name('portal.credit-payments.proof');
+    Route::get('/payment-qr-codes/{paymentQrCode}/image', [PortalController::class, 'showPaymentQrImage'])->name('portal.payment-qr-codes.image');
 });
 
 // Fallback 404

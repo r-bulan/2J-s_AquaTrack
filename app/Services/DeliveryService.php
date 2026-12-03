@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Delivery;
 use App\Models\DeliveryAttempt;
+use App\Models\JugInventoryMovement;
 use App\Models\Order;
 use App\Models\Rider;
 use App\Models\User;
@@ -18,7 +19,8 @@ class DeliveryService
     public function __construct(
         protected RevenueService $revenueService,
         protected CustomerSyncService $customerSyncService,
-        protected ActivityLogService $activityLogService
+        protected ActivityLogService $activityLogService,
+        protected JugInventoryService $jugInventoryService
     ) {}
 
     /**
@@ -27,6 +29,12 @@ class DeliveryService
     public function assignRiderToOrder(Order $order, Rider $rider, int $routeOrder = 99): Delivery
     {
         return DB::transaction(function () use ($order, $rider, $routeOrder) {
+            $existingDelivery = Delivery::where('order_id', $order->id)->first();
+            $wasAlreadyActiveWithRider = $existingDelivery && in_array($existingDelivery->status, ['Assigned', 'En Route'], true);
+            $prevSummary = $this->jugInventoryService->getSummary();
+            $prevRiderJugs = $prevSummary['jugs_with_riders'];
+            $prevAvail = $prevSummary['raw_available'];
+
             $order->update([
                 'rider_id' => $rider->id,
                 'rider_name' => $rider->name,
@@ -84,6 +92,24 @@ class DeliveryService
                 entityId: $order->id,
                 description: sprintf('Assigned Rider %s to Order #%d (Route #%d)', $rider->name, $order->id, $routeOrder)
             );
+
+            if (!$wasAlreadyActiveWithRider) {
+                $newSummary = $this->jugInventoryService->getSummary();
+                $this->jugInventoryService->recordOperationalMovement(
+                    movementType: JugInventoryMovement::TYPE_DELIVERY_ASSIGNED,
+                    targetBucket: 'rider',
+                    previousQuantity: $prevRiderJugs,
+                    quantityChange: (int) $order->jug_count,
+                    newQuantity: $newSummary['jugs_with_riders'],
+                    previousAvailable: $prevAvail,
+                    newAvailable: $newSummary['raw_available'],
+                    reason: sprintf('Order #%d assigned to Rider %s (%d jugs dispatched)', $order->id, $rider->name, $order->jug_count),
+                    customerId: $order->customer_id,
+                    customerName: $order->customer_name,
+                    orderId: $order->id,
+                    deliveryId: $delivery->id
+                );
+            }
 
             return $delivery;
         });
@@ -164,6 +190,10 @@ class DeliveryService
 
             $returnedCount = max(0, (int) ($returnedJugs ?? $lockedDelivery->returned_jugs ?? 0));
 
+            $prevSummary = $this->jugInventoryService->getSummary();
+            $prevAvail = $prevSummary['raw_available'];
+            $prevCustomerHeld = (int) ($lockedDelivery->order->customer?->jugLedger?->jugs_held ?? 0);
+
             $lockedDelivery->update([
                 'status' => 'Delivered',
                 'failure_resolution' => Delivery::RESOLUTION_RESOLVED,
@@ -215,6 +245,29 @@ class DeliveryService
                 description: sprintf('Delivery #%d (Order #%d) marked Delivered by Rider %s (Returned Jugs: %d)', $lockedDelivery->id, $order->id, $lockedDelivery->rider_name, $returnedCount)
             );
 
+            $newSummary = $this->jugInventoryService->getSummary();
+            $newCustomerHeld = (int) ($order->customer()->first()?->jugLedger?->jugs_held ?? 0);
+            $this->jugInventoryService->recordOperationalMovement(
+                movementType: JugInventoryMovement::TYPE_DELIVERY_COMPLETED,
+                targetBucket: 'customer',
+                previousQuantity: $prevCustomerHeld,
+                quantityChange: $newCustomerHeld - $prevCustomerHeld,
+                newQuantity: $newCustomerHeld,
+                previousAvailable: $prevAvail,
+                newAvailable: $newSummary['raw_available'],
+                reason: sprintf(
+                    'Order #%d delivered to %s (%d delivered, %d empty returned)',
+                    $order->id,
+                    $order->customer_name,
+                    $order->jug_count,
+                    $returnedCount
+                ),
+                customerId: $order->customer_id,
+                customerName: $order->customer_name,
+                orderId: $order->id,
+                deliveryId: $lockedDelivery->id
+            );
+
             return $lockedDelivery;
         });
     }
@@ -233,6 +286,9 @@ class DeliveryService
 
             $userId = $user?->id ?? Auth::id();
             $actorName = $user?->name ?? (Auth::user()?->name ?? 'System');
+            $prevSummary = $this->jugInventoryService->getSummary();
+            $prevRiderJugs = $prevSummary['jugs_with_riders'];
+            $prevAvail = $prevSummary['raw_available'];
 
             $lockedDelivery->update([
                 'status' => 'Failed',
@@ -287,6 +343,23 @@ class DeliveryService
                 )
             );
 
+            $newSummary = $this->jugInventoryService->getSummary();
+            $this->jugInventoryService->recordOperationalMovement(
+                movementType: JugInventoryMovement::TYPE_DELIVERY_FAILED,
+                targetBucket: 'rider',
+                previousQuantity: $prevRiderJugs,
+                quantityChange: -(int) $lockedDelivery->jug_count,
+                newQuantity: $newSummary['jugs_with_riders'],
+                previousAvailable: $prevAvail,
+                newAvailable: $newSummary['raw_available'],
+                reason: sprintf('Delivery #%d (Order #%d) failed — %d jugs returned to station (%s)', $lockedDelivery->id, $lockedDelivery->order_id, $lockedDelivery->jug_count, $reason),
+                customerId: $lockedDelivery->order?->customer_id,
+                customerName: $lockedDelivery->customer_name,
+                orderId: $lockedDelivery->order_id,
+                deliveryId: $lockedDelivery->id,
+                user: $user
+            );
+
             return $lockedDelivery;
         });
     }
@@ -315,6 +388,9 @@ class DeliveryService
             $newRetryCount = $lockedDelivery->retry_count + 1;
             $latestAttemptNum = DeliveryAttempt::where('delivery_id', $lockedDelivery->id)->max('attempt_number') ?? 0;
             $nextAttemptNum = $latestAttemptNum + 1;
+            $prevSummary = $this->jugInventoryService->getSummary();
+            $prevRiderJugs = $prevSummary['jugs_with_riders'];
+            $prevAvail = $prevSummary['raw_available'];
 
             $lockedDelivery->update([
                 'status' => 'Assigned',
@@ -363,6 +439,23 @@ class DeliveryService
                     $newDate,
                     $nextAttemptNum
                 )
+            );
+
+            $newSummary = $this->jugInventoryService->getSummary();
+            $this->jugInventoryService->recordOperationalMovement(
+                movementType: JugInventoryMovement::TYPE_DELIVERY_ASSIGNED,
+                targetBucket: 'rider',
+                previousQuantity: $prevRiderJugs,
+                quantityChange: (int) $lockedDelivery->jug_count,
+                newQuantity: $newSummary['jugs_with_riders'],
+                previousAvailable: $prevAvail,
+                newAvailable: $newSummary['raw_available'],
+                reason: sprintf('Retry Attempt #%d: Order #%d re-assigned to Rider %s (%d jugs)', $nextAttemptNum, $lockedDelivery->order_id, $rider->name, $lockedDelivery->jug_count),
+                customerId: $lockedDelivery->order?->customer_id,
+                customerName: $lockedDelivery->customer_name,
+                orderId: $lockedDelivery->order_id,
+                deliveryId: $lockedDelivery->id,
+                user: $user
             );
 
             return $lockedDelivery;

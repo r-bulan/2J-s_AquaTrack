@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreSettingRequest;
+use App\Models\PaymentQrCode;
 use App\Models\Setting;
 use App\Services\ActivityLogService;
 use App\Services\PricingService;
@@ -19,8 +20,10 @@ class SettingController extends Controller
     {
         $prices = $this->pricingService->getPrices();
         $loyaltyRefillsNeeded = (int) Setting::get('loyalty_refills_needed', 10);
+        $enabledQrCount = PaymentQrCode::where('is_enabled', true)->count();
+        $totalQrCount = PaymentQrCode::count();
 
-        return view('settings.index', compact('prices', 'loyaltyRefillsNeeded'));
+        return view('settings.index', compact('prices', 'loyaltyRefillsNeeded', 'enabledQrCount', 'totalQrCount'));
     }
 
     public function update(StoreSettingRequest $request)

@@ -65,7 +65,7 @@
 
         <x-stat-card
             title="Net Profit (All-Time)"
-            value="₱{{ number_format($netProfit, 2) }}"
+            value="{{ \App\Services\FinancialReportService::formatCurrency($netProfit) }}"
             subtext="{{ $netProfit >= 0 ? 'Profitable cumulative station balance' : 'Negative operating balance' }}"
             iconBg="{{ $netProfit >= 0 ? 'bg-blue-50 text-blue-600' : 'bg-rose-50 text-rose-600' }}"
         >
@@ -75,6 +75,51 @@
                 </svg>
             </x-slot:icon>
         </x-stat-card>
+    </div>
+
+    <!-- 30-Day Cash Flow & Receivables Snapshot -->
+    @php
+        $fmt = fn (float $val) => \App\Services\FinancialReportService::formatCurrency($val);
+    @endphp
+    <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 mb-8">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Cash Flow &amp; Receivables Overview (Past 30 Days)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Actual collected cash movements (including Credit Collections) vs. unpaid receivables</p>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <a href="{{ route('reports.index', ['period' => 'day']) }}#cash-flow" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">Daily Cash Flow</a>
+                <a href="{{ route('reports.index', ['period' => 'week']) }}#cash-flow" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">Weekly</a>
+                <a href="{{ route('reports.index', ['period' => 'month']) }}#cash-flow" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">Monthly &amp; Custom →</a>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 pt-4 text-xs">
+            <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">Cash Inflows (30d)</span>
+                <span class="block text-base font-extrabold text-emerald-800 mt-0.5">{{ $fmt($cashFlowInflows) }}</span>
+                <span class="block text-[10px] text-emerald-700 mt-0.5">Sales: {{ $fmt($collectedSalesTotal) }} | Coll: {{ $fmt($creditCollectionsTotal) }}</span>
+            </div>
+            <div class="p-3 rounded-xl bg-rose-50/60 border border-rose-100">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-rose-700">Cash Outflows (30d)</span>
+                <span class="block text-base font-extrabold text-rose-800 mt-0.5">{{ $fmt($cashFlowOutflows) }}</span>
+                <span class="block text-[10px] text-rose-700 mt-0.5">Operating disbursements</span>
+            </div>
+            <div class="p-3 rounded-xl bg-blue-50/60 border border-blue-100">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-blue-700">Net Cash Flow (30d)</span>
+                <span class="block text-base font-extrabold mt-0.5 {{ $cashFlowNet >= 0 ? 'text-blue-800' : 'text-rose-700' }}">{{ $fmt($cashFlowNet) }}</span>
+                <span class="block text-[10px] text-slate-500 mt-0.5">Inflows minus outflows</span>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50/60 border border-amber-100">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-700">Outstanding Credit</span>
+                <span class="block text-base font-extrabold text-amber-800 mt-0.5">{{ $fmt($outstandingCreditTotal) }}</span>
+                <span class="block text-[10px] text-amber-700 mt-0.5">{{ $outstandingCreditCount }} customer(s) (non-cash)</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-600">Unpaid Active Orders</span>
+                <span class="block text-base font-extrabold text-slate-800 mt-0.5">{{ $fmt($unpaidOrdersTotal) }}</span>
+                <span class="block text-[10px] text-slate-500 mt-0.5">{{ $unpaidOrdersCount }} unpaid order(s) (non-cash)</span>
+            </div>
+        </div>
     </div>
 
     <!-- Charts Section: 6 Months Bar Chart & Expense Donut Chart -->
@@ -383,6 +428,18 @@
             <p class="text-xs text-slate-600">
                 Generate an official BIR-style financial PDF summary statement covering all income, expenses, and reference numbers for your selected date range.
             </p>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Report Filter *</label>
+                <select
+                    name="type"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                >
+                    <option value="all" selected>All Transactions (Income &amp; Expenses)</option>
+                    <option value="income">Income Only</option>
+                    <option value="expense">Expenses Only</option>
+                </select>
+            </div>
 
             <div class="grid grid-cols-2 gap-4">
                 <div>

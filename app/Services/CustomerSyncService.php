@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Models\JugInventoryMovement;
 use App\Models\JugLedger;
 use App\Models\Order;
 use App\Models\Setting;
@@ -11,7 +12,8 @@ use Illuminate\Support\Facades\DB;
 class CustomerSyncService
 {
     public function __construct(
-        protected ActivityLogService $activityLogService
+        protected ActivityLogService $activityLogService,
+        protected JugInventoryService $jugInventoryService
     ) {}
 
     public function syncDeliveredOrder(Order $order): void
@@ -162,6 +164,7 @@ class CustomerSyncService
 
             $oldBalance = (int) $ledger->jugs_held;
             $delta = $newBalance - $oldBalance;
+            $prevAvail = $this->jugInventoryService->getSummary()['raw_available'];
 
             // Update balance and customer_name if changed, but explicitly preserve existing jugs_borrowed_date
             $ledger->update([
@@ -192,6 +195,20 @@ class CustomerSyncService
                     'adjustment' => $delta,
                     'reason' => $reason,
                 ]
+            );
+
+            $newAvail = $this->jugInventoryService->getSummary()['raw_available'];
+            $this->jugInventoryService->recordOperationalMovement(
+                movementType: JugInventoryMovement::TYPE_CUSTOMER_ADJUSTMENT,
+                targetBucket: 'customer',
+                previousQuantity: $oldBalance,
+                quantityChange: $delta,
+                newQuantity: $newBalance,
+                previousAvailable: $prevAvail,
+                newAvailable: $newAvail,
+                reason: sprintf('Customer jug balance adjusted for %s (%s): %s', $customer->name, $sign, $reason),
+                customerId: $customer->id,
+                customerName: $customer->name
             );
 
             return $ledger;

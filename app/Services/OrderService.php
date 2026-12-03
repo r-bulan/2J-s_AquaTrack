@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Models\JugInventoryMovement;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
 
@@ -10,7 +11,8 @@ class OrderService
 {
     public function __construct(
         protected PricingService $pricingService,
-        protected ActivityLogService $activityLogService
+        protected ActivityLogService $activityLogService,
+        protected JugInventoryService $jugInventoryService
     ) {}
 
     public function createOrder(array $data): Order
@@ -116,6 +118,9 @@ class OrderService
     public function cancelOrder(Order $order, ?string $reason = null): Order
     {
         return DB::transaction(function () use ($order, $reason) {
+            $hadActiveRiderDelivery = $order->delivery && in_array($order->delivery->status, ['Assigned', 'En Route'], true);
+            $prevSummary = $hadActiveRiderDelivery ? $this->jugInventoryService->getSummary() : null;
+
             $order->update([
                 'status' => 'Cancelled',
                 'notes' => $reason ? ($order->notes . " | Cancelled: " . $reason) : $order->notes,
@@ -131,6 +136,24 @@ class OrderService
                 entityId: $order->id,
                 description: sprintf('Order #%d was cancelled. Reason: %s', $order->id, $reason ?: 'Not specified')
             );
+
+            if ($hadActiveRiderDelivery && $prevSummary) {
+                $newSummary = $this->jugInventoryService->getSummary();
+                $this->jugInventoryService->recordOperationalMovement(
+                    movementType: JugInventoryMovement::TYPE_ORDER_CANCELLED,
+                    targetBucket: 'rider',
+                    previousQuantity: $prevSummary['jugs_with_riders'],
+                    quantityChange: -(int) $order->jug_count,
+                    newQuantity: $newSummary['jugs_with_riders'],
+                    previousAvailable: $prevSummary['raw_available'],
+                    newAvailable: $newSummary['raw_available'],
+                    reason: sprintf('Order #%d cancelled — %d rider jugs returned to station (%s)', $order->id, $order->jug_count, $reason ?: 'Cancelled by Admin'),
+                    customerId: $order->customer_id,
+                    customerName: $order->customer_name,
+                    orderId: $order->id,
+                    deliveryId: $order->delivery->id
+                );
+            }
 
             return $order;
         });

@@ -58,6 +58,11 @@ class Customer extends Model
         return $this->hasMany(CreditPayment::class)->orderBy('payment_date', 'desc')->orderBy('id', 'desc');
     }
 
+    public function creditPaymentSubmissions()
+    {
+        return $this->hasMany(CreditPaymentSubmission::class)->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+    }
+
     public function orders()
     {
         return $this->hasMany(Order::class)->orderBy('order_date', 'desc');

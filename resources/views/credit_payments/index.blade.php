@@ -1,6 +1,17 @@
 <x-layouts.app title="Credit Debt Repayments">
     <x-page-header title="Credit Debt Repayments" subtitle="Audit trail and settlement history of customer debt collections">
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+            <a
+                href="{{ route('credit-payment-submissions.index') }}"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-semibold text-xs transition"
+            >
+                <span>Online Verifications</span>
+                @if (($pendingSubmissionsCount ?? 0) > 0)
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-white">
+                        {{ $pendingSubmissionsCount }}
+                    </span>
+                @endif
+            </a>
             <a
                 href="{{ route('customers.index') }}"
                 class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition"

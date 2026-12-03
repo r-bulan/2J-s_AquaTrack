@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreTransactionRequest;
 use App\Models\Transaction;
 use App\Services\ActivityLogService;
-use Carbon\Carbon;
+use App\Services\FinancialReportService;
 use Illuminate\Http\Request;
 
 class FinanceController extends Controller
 {
     public function __construct(
-        protected ActivityLogService $activityLogService
+        protected ActivityLogService $activityLogService,
+        protected FinancialReportService $financialReportService
     ) {}
 
     public function index(Request $request)
@@ -19,12 +20,33 @@ class FinanceController extends Controller
         $typeFilter = $request->query('type');
         $search = $request->query('search');
 
-        // All-Time Stats
-        $totalIncome = (float) Transaction::where('type', 'income')->sum('amount');
+        // All-Time Cash-Collected Stats (exclude non-cash 'Credit' order deliveries to prevent double-counting with Debt Collection repayments)
+        $totalIncome = (float) Transaction::where('type', 'income')
+            ->where('payment_method', '!=', 'Credit')
+            ->sum('amount');
         $totalExpenses = (float) Transaction::where('type', 'expense')->sum('amount');
-        $netProfit = $totalIncome - $totalExpenses;
+        $netProfit = (float) bcsub(
+            number_format($totalIncome, 2, '.', ''),
+            number_format($totalExpenses, 2, '.', ''),
+            2
+        );
 
-        // 6-Month Chart Data
+        // 30-Day Cash Flow & Receivables Overview
+        $cashFlowPeriodStart = now()->subDays(29)->toDateString();
+        $cashFlowPeriodEnd = now()->toDateString();
+        $cashFlowSummary = $this->financialReportService->getFinancialSummary($cashFlowPeriodStart, $cashFlowPeriodEnd, 'desc');
+
+        $cashFlowInflows = $cashFlowSummary['totalCashInflows'];
+        $cashFlowOutflows = $cashFlowSummary['totalCashOutflows'];
+        $cashFlowNet = $cashFlowSummary['netCashFlow'];
+        $collectedSalesTotal = $cashFlowSummary['collectedSalesTotal'];
+        $creditCollectionsTotal = $cashFlowSummary['creditCollectionsTotal'];
+        $outstandingCreditTotal = $cashFlowSummary['outstandingCreditTotal'];
+        $outstandingCreditCount = $cashFlowSummary['outstandingCreditCount'];
+        $unpaidOrdersTotal = $cashFlowSummary['unpaidOrdersTotal'];
+        $unpaidOrdersCount = $cashFlowSummary['unpaidOrdersCount'];
+
+        // 6-Month Chart Data (Cash-collected basis)
         $sixMonthLabels = [];
         $sixMonthIncome = [];
         $sixMonthExpenses = [];
@@ -37,6 +59,7 @@ class FinanceController extends Controller
             $end = $month->copy()->endOfMonth()->toDateString();
 
             $income = (float) Transaction::where('type', 'income')
+                ->where('payment_method', '!=', 'Credit')
                 ->whereBetween('date', [$start, $end])
                 ->sum('amount');
 
@@ -57,7 +80,7 @@ class FinanceController extends Controller
             ->toArray();
 
         // Transactions Table
-        $query = Transaction::orderBy('date', 'desc')->orderBy('id', 'desc');
+        $query = Transaction::with('creditPayment')->orderBy('date', 'desc')->orderBy('id', 'desc');
 
         if ($typeFilter && in_array($typeFilter, ['income', 'expense'])) {
             $query->where('type', $typeFilter);
@@ -66,7 +89,8 @@ class FinanceController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('description', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%");
+                    ->orWhere('category', 'like', "%{$search}%")
+                    ->orWhere('reference_number', 'like', "%{$search}%");
             });
         }
 
@@ -76,6 +100,15 @@ class FinanceController extends Controller
             'totalIncome',
             'totalExpenses',
             'netProfit',
+            'cashFlowInflows',
+            'cashFlowOutflows',
+            'cashFlowNet',
+            'collectedSalesTotal',
+            'creditCollectionsTotal',
+            'outstandingCreditTotal',
+            'outstandingCreditCount',
+            'unpaidOrdersTotal',
+            'unpaidOrdersCount',
             'sixMonthLabels',
             'sixMonthIncome',
             'sixMonthExpenses',

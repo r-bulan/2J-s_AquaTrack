@@ -69,9 +69,11 @@ class CreditPaymentService
             }
 
             // 4. Validate payment method (Credit is rejected as repayment method)
-            $method = $data['payment_method'] ?? 'Cash';
+            $method = trim((string) ($data['payment_method'] ?? 'Cash'));
             $validMethods = ['Cash', 'GCash', 'Maya', 'Bank Transfer'];
-            if (!in_array($method, $validMethods, true)) {
+            $allowCustomOnline = !empty($data['allow_custom_online_method']);
+
+            if (strcasecmp($method, 'Credit') === 0 || $method === '' || (!$allowCustomOnline && !in_array($method, $validMethods, true))) {
                 throw ValidationException::withMessages([
                     'payment_method' => ['Please select a valid payment method (Cash, GCash, Maya, or Bank Transfer). Credit is not accepted for debt repayments.'],
                 ]);

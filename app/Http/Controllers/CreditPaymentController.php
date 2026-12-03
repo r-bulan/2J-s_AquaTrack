@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreCreditPaymentRequest;
 use App\Models\CreditPayment;
+use App\Models\CreditPaymentSubmission;
 use App\Models\Customer;
 use App\Services\CreditPaymentService;
 use Illuminate\Http\Request;
@@ -51,6 +52,7 @@ class CreditPaymentController extends Controller
 
         $totalCollected = (float) CreditPayment::sum('amount');
         $todayCollected = (float) CreditPayment::whereDate('payment_date', now()->toDateString())->sum('amount');
+        $pendingSubmissionsCount = CreditPaymentSubmission::where('status', CreditPaymentSubmission::STATUS_PENDING)->count();
 
         return view('credit_payments.index', compact(
             'payments',
@@ -58,7 +60,8 @@ class CreditPaymentController extends Controller
             'method',
             'date',
             'totalCollected',
-            'todayCollected'
+            'todayCollected',
+            'pendingSubmissionsCount'
         ));
     }
 
